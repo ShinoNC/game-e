@@ -36,14 +36,24 @@ const params = new URLSearchParams(location.search);
 const SHOT = params.get('shot');
 
 // Display scaling: the sim always runs in logical 1024×640 coordinates.
-// Only the backing store stretches to the viewport (CSS keeps 16:10 and the
-// side panels letterbox), so HUD/text scale with the window.
-let viewScale = 1;
+// The canvas fills the whole viewport (CSS 100vw × 100vh) and the backing
+// store stretches with it; X and Y scale independently so there is never a
+// letterbox, at any window ratio.
+let viewScaleX = 1;
+let viewScaleY = 1;
+let shotSized = false;
 function fitCanvas() {
   if (SHOT) {
+    // Guard: shot mode renders once and freezes; re-assigning canvas.width
+    // would wipe that frame, so size it exactly once.
+    if (shotSized) return;
+    shotSized = true;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
     canvas.width = W;
     canvas.height = H;
-    viewScale = 1;
+    viewScaleX = 1;
+    viewScaleY = 1;
     return;
   }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -51,7 +61,8 @@ function fitCanvas() {
   const ch = canvas.clientHeight || H;
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  viewScale = canvas.width / W;
+  viewScaleX = canvas.width / W;
+  viewScaleY = canvas.height / H;
 }
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('orientationchange', fitCanvas);
@@ -702,7 +713,7 @@ function stageShot(name) {
 // ---------------- render ----------------
 
 function render() {
-  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+  ctx.setTransform(viewScaleX, 0, 0, viewScaleY, 0, 0);
   ctx.save();
   market.drawSky(ctx, W, H, scoring.fever, time);
   market.drawSkyline(ctx, H);
