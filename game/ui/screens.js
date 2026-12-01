@@ -22,7 +22,7 @@ export const MENU_ITEMS = [
 ];
 
 export function menuItemRect(i) {
-  return { x: 64, y: 356 + i * 20, w: 352, h: 19 };
+  return { x: 64, y: 366 + i * 20, w: 352, h: 19 };
 }
 
 export function drawTitle(ctx, W, H, time, state) {
@@ -52,11 +52,11 @@ export function drawTitle(ctx, W, H, time, state) {
   // RECENT RUNS (456,312,520,228)
   panelChrome(ctx, 456, 312, 520, 228, PALETTE.jade, 'RECENT RUNS');
   state.recentRuns.forEach((run, i) => {
-    const y = 372 + i * 54;
+    const y = 368 + i * 58;
     labelText(ctx, `RUN ${i + 1}`, 476, y, 18, PALETTE.cream, 'left');
-    barMeter(ctx, 476, y + 8, 280, 12, run.pct / 100, run.result === 'DAWN!' ? PALETTE.jade : PALETTE.amber);
-    labelText(ctx, `${run.pct}%`, 766, y + 18, 18, PALETTE.amber, 'left');
-    labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, 476, y + 40, 15, PALETTE.amber, 'left');
+    barMeter(ctx, 476, y + 6, 280, 10, run.pct / 100, run.result === 'DAWN!' ? PALETTE.jade : PALETTE.amber);
+    labelText(ctx, `${run.pct}%`, 766, y + 16, 18, PALETTE.amber, 'left');
+    labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, 476, y + 34, 15, PALETTE.amber, 'left');
     const badge = run.result;
     const bw = badge === 'DAWN!' ? 92 : 128;
     ctx.fillStyle = badge === 'DAWN!' ? PALETTE.jade : PALETTE.vermillion;
@@ -66,18 +66,26 @@ export function drawTitle(ctx, W, H, time, state) {
     ctx.strokeRect(956 - bw, y - 14, bw, 24);
     labelText(ctx, badge, 956 - bw / 2, y + 4, 16, badge === 'DAWN!' ? '#08231C' : PALETTE.cream, 'center');
   });
-  // stat row: 8 boxes (48,548,928,72)
+  // stat row: 8 boxes (48,544,928,64), hint bar clear below at y628
   const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'CALLS'], ['27', 'MEDALS'], ['5', 'TASKS']];
   stats.forEach(([num, tag], i) => {
     const x = 48 + i * 117;
-    panelChrome(ctx, x, 548, 109, 72, PALETTE.amber);
-    outlinedText(ctx, num, x + 54, 592, 34, PALETTE.amber, 'center');
-    labelText(ctx, tag, x + 54, 613, 16, PALETTE.cream, 'center');
+    panelChrome(ctx, x, 544, 109, 64, PALETTE.amber);
+    outlinedText(ctx, num, x + 54, 584, 32, PALETTE.amber, 'center');
+    labelText(ctx, tag, x + 54, 602, 15, PALETTE.cream, 'center');
   });
-  // hint bar y624
-  labelText(ctx, 'WASD move · CLICK throw · CLICK whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash', 48, 632, 16, 'rgba(255,243,224,0.9)', 'left');
-  labelText(ctx, `BEST ${formatScore(state.bestScore)}`, 900, 630, 16, PALETTE.amber, 'right');
-  labelText(ctx, 'v1.0', 976, 630, 16, PALETTE.cream, 'right');
+  // Hint shrinks to fit its slot (48..788) so it never reaches BEST,
+  // whatever font metrics are active.
+  const hint = 'WASD move · CLICK throw · CLICK whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash';
+  let hintSize = 15;
+  ctx.font = `700 ${hintSize}px Baloo2, sans-serif`;
+  while (ctx.measureText(hint).width > 740 && hintSize > 11) {
+    hintSize -= 1;
+    ctx.font = `700 ${hintSize}px Baloo2, sans-serif`;
+  }
+  labelText(ctx, hint, 48, 628, hintSize, 'rgba(255,243,224,0.9)', 'left');
+  labelText(ctx, `BEST ${formatScore(state.bestScore)}`, 908, 628, 15, PALETTE.amber, 'right');
+  labelText(ctx, 'v1.0', 976, 628, 15, PALETTE.cream, 'right');
 }
 
 export function drawInfo(ctx, W, H, state) {

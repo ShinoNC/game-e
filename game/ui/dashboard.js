@@ -41,7 +41,7 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 0, W, 44);
   ctx.fillStyle = PALETTE.amber;
   ctx.fillRect(0, 44, W, 2);
-  outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 16, 32, 26, PALETTE.cream, 'left');
+  outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 16, 34, 26, PALETTE.cream, 'left');
   labelText(ctx, `DAWN IN ${state.dawnIn()}`, 380, 30, 18, PALETTE.jade, 'left');
   const scoreW = drawVectorNumber(ctx, formatScore(state.score), 680, 40, 26, PALETTE.cream, 'center');
   labelText(ctx, 'SCORE', 680 - scoreW / 2 - 10, 38, 16, PALETTE.amber, 'right');
@@ -58,6 +58,8 @@ export function drawDashboard(ctx, view, time) {
   const brute = nearest(alive, player, 'brute');
   const anger = Math.min(100, scoring.chain * 8 + alive.length * 4 + (boss ? 25 : 0));
 
+  // Four 236px panels with 16px gutters: 16 + 4*236 + 3*16 = 1008,
+  // leaving a 16px margin on both sides of the 1024 frame.
   const panels = [
     { x: 16, title: 'VITALS', accent: PALETTE.jade, rows: [
       ['HEARTS', `${Math.round(hearts * 100)}%`, hearts, PALETTE.vermillion],
@@ -65,19 +67,19 @@ export function drawDashboard(ctx, view, time) {
       ['STAMINA', `${Math.round(stamina * 100)}%`, stamina, PALETTE.jade],
       ['LASSO', `${Math.round(lasso * 100)}%`, lasso, PALETTE.amber],
     ] },
-    { x: 272, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
+    { x: 268, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
       ['GOALS', `${goals}/4`, null, PALETTE.amber],
       ['SERVED', `${served}/${waveTotal}${waveTotal && served >= waveTotal ? ' ✓' : ''}`, waveTotal ? served / waveTotal : 0, PALETTE.amber],
       ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
       ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
     ] },
-    { x: 528, title: 'SYSTEM', accent: PALETTE.jade, rows: [
+    { x: 520, title: 'SYSTEM', accent: PALETTE.jade, rows: [
       ['MULT', `×${scoring.multiplier}`, null, PALETTE.vermillion],
       ['FEVER', `${Math.round(scoring.feverFrac * 100)}%`, scoring.feverFrac, PALETTE.feverRed],
       ['TIPS', formatScore(state.tips), null, PALETTE.amber],
       ['RECIPES', `${state.ownedRecipes.length}/18`, null, PALETTE.amber],
     ] },
-    { x: 784, title: 'THREATS', accent: PALETTE.vermillion, rows: [
+    { x: 772, title: 'THREATS', accent: PALETTE.vermillion, rows: [
       ['SPIRITS', String(alive.length), null, PALETTE.cream],
       ['CHILI', chili ? `${chili.m}m ${chili.dir}` : '—', null, PALETTE.feverRed],
       ['BRUTE', brute ? `${brute.m}m ${brute.dir}` : '—', null, PALETTE.feverRed],
@@ -85,14 +87,14 @@ export function drawDashboard(ctx, view, time) {
     ] },
   ];
   for (const p of panels) {
-    panelChrome(ctx, p.x, 48, 240, 66, p.accent, p.title);
+    panelChrome(ctx, p.x, 48, 236, 66, p.accent, p.title);
     // 2×2 grid: label + value on one line, thin meter under the value
     p.rows.forEach(([label, value, frac, color], i) => {
       const col = i % 2, rowI = Math.floor(i / 2);
-      const rx = p.x + 12 + col * 112, ry = 92 + rowI * 16;
+      const rx = p.x + 12 + col * 110, ry = 92 + rowI * 16;
       labelText(ctx, label, rx, ry, 13, 'rgba(255,243,224,0.75)', 'left');
-      labelText(ctx, value, rx + 104, ry, 15, color, 'right');
-      if (frac !== null) barMeter(ctx, rx + 56, ry + 3, 48, 4, frac, color);
+      labelText(ctx, value, rx + 102, ry, 15, color, 'right');
+      if (frac !== null) barMeter(ctx, rx + 54, ry + 3, 48, 4, frac, color);
     });
   }
 
@@ -182,5 +184,5 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, k, x + 54, 585, 16, PALETTE.cream, 'center');
     labelText(ctx, v, x + 54, 612, 16, PALETTE.jade, 'center');
   });
-  labelText(ctx, 'TAB — dashboard · M — map · ESC — title', W / 2, 634, 16, 'rgba(255,243,224,0.7)', 'center');
+  labelText(ctx, 'TAB — dashboard · M — map · ESC — title', W / 2, 628, 16, 'rgba(255,243,224,0.7)', 'center');
 }
