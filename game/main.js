@@ -34,6 +34,29 @@ const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
 const SHOT = params.get('shot');
+
+// Display scaling: the sim always runs in logical 1024×640 coordinates.
+// Only the backing store stretches to the viewport (CSS keeps 16:10 and the
+// side panels letterbox), so HUD/text scale with the window.
+let viewScale = 1;
+function fitCanvas() {
+  if (SHOT) {
+    canvas.width = W;
+    canvas.height = H;
+    viewScale = 1;
+    return;
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cw = canvas.clientWidth || W;
+  const ch = canvas.clientHeight || H;
+  canvas.width = Math.round(cw * dpr);
+  canvas.height = Math.round(ch * dpr);
+  viewScale = canvas.width / W;
+}
+window.addEventListener('resize', fitCanvas);
+window.addEventListener('orientationchange', fitCanvas);
+fitCanvas();
+requestAnimationFrame(fitCanvas);
 const SEED = parseInt(params.get('seed') || '20261202', 10);
 
 const rng = new Rng(SEED);
@@ -679,6 +702,7 @@ function stageShot(name) {
 // ---------------- render ----------------
 
 function render() {
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
   ctx.save();
   market.drawSky(ctx, W, H, scoring.fever, time);
   market.drawSkyline(ctx, H);
