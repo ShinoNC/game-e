@@ -1,7 +1,7 @@
 // ui/dashboard.js — the Screenshot Director dashboard HUD: four live
 // panels (VITALS / OBJECTIVES / SYSTEM / THREATS), a drama chip for the
 // latest chain milestone, a warning pill, supplies and a controls bar.
-// Toggled with TAB in game; the staged gameplay screenshot uses it.
+// On by default in gameplay; TAB toggles it.
 
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, drawVectorNumber, formatScore, panelChrome, barMeter } from '../engine/text.js';

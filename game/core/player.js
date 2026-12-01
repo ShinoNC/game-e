@@ -3,7 +3,14 @@
 
 import { clamp } from '../engine/rng.js';
 
-export const ARENA = { left: 46, right: 978, top: 150, bottom: 566 };
+export const ARENA = { left: 46, right: 978, top: 150, bottom: 452 };
+
+// The dashboard supplies bar sits at y460; with the dashboard on, the
+// playable band ends above it so nothing hides behind the bar. With the
+// dashboard off, the minimal HUD leaves the full height playable.
+export function setDashboardArena(on) {
+  ARENA.bottom = on ? 452 : 566;
+}
 
 export class Player {
   constructor() {

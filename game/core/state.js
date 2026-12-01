@@ -33,7 +33,7 @@ export class GameState {
     this.menuSel = 1; // NEW RUN
     this.runActive = false;
     this.info = null;
-    this.dashboard = false;
+    this.dashboard = true;
     this.resetRun();
   }
 

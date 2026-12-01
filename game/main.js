@@ -9,7 +9,7 @@ import { Feel } from './engine/feel.js';
 import { MusicEngine } from './engine/audio.js';
 import { Camera } from './engine/camera.js';
 import { GameState, SCREENS } from './core/state.js';
-import { Player, ARENA } from './core/player.js';
+import { Player, ARENA, setDashboardArena } from './core/player.js';
 import { NoodleLasso } from './core/noodles.js';
 import { BrothMeter } from './core/broth.js';
 import { Scoring } from './core/scoring.js';
@@ -73,6 +73,7 @@ const SEED = parseInt(params.get('seed') || '20261202', 10);
 const rng = new Rng(SEED);
 const input = new Input(canvas);
 const state = new GameState();
+setDashboardArena(state.dashboard);
 const player = new Player();
 const scoring = new Scoring();
 const broth = new BrothMeter();
@@ -96,6 +97,7 @@ let waveTotal = 0;
 let time = 0;
 let attractT = 0;
 let gravityFlip = false;
+let pressBufferT = 0; // seconds a click stays buffered while the noodle is busy
 
 const statusEl = document.getElementById('status');
 function announce(msg) { if (statusEl) statusEl.textContent = msg; }
@@ -118,12 +120,13 @@ function startNight(n) {
   waveTotal = spawnQueue.length;
   waveSpawned = 0;
   spawnT = 0.8;
+  pressBufferT = 0;
   spirits = [];
   projectiles = [];
   boss = null;
   gravityFlip = false;
   noodle = new NoodleLasso(NOODLE_DEFS[noodleIdx]);
-  player.x = 512; player.y = 430;
+  player.x = 512; player.y = 400;
   state.go(SCREENS.NIGHT_INTRO);
   announce(`Night ${n}: ${nd.name}`);
 }
@@ -302,14 +305,22 @@ function updatePlaying(dt, demo = false) {
   if (gravityFlip) player.y = clamp(player.y - 46 * dt, ARENA.top + player.radius, ARENA.bottom - player.radius);
 
   // --- noodle actions
-  const pressed = input.takeMousePressed();
+  // A click is buffered while the noodle is flying, returning or whipping,
+  // then fires as a throw or whip the moment it can act — rapid clicks
+  // and clicks during the noodle's busy window are never swallowed.
+  if (input.takeMousePressed()) pressBufferT = 0.8;
+  if (pressBufferT > 0) {
+    pressBufferT -= dt;
+    if (noodle.mode === 'idle') {
+      if (noodle.throwAt(player.handX, player.handY, input.mouseX, input.mouseY, mods)) audio.throwNoodle();
+      pressBufferT = 0;
+    } else if (noodle.holding && noodle.mode !== 'whipping') {
+      if (noodle.startWhip(player.x, player.y)) audio.whip();
+      pressBufferT = 0;
+    }
+  }
   const released = input.takeMouseReleased();
   const right = input.takeRightPressed();
-  if (pressed && noodle.mode === 'idle') {
-    if (noodle.throwAt(player.handX, player.handY, input.mouseX, input.mouseY, mods)) audio.throwNoodle();
-  } else if (pressed && noodle.holding && noodle.mode !== 'whipping') {
-    if (noodle.startWhip(player.x, player.y)) audio.whip();
-  }
   if (released && noodle.holding && input.holdTime > 0.22) {
     const slung = noodle.sling(player.x, player.y, input.mouseX, input.mouseY, mods);
     if (slung.length) audio.sling();
@@ -462,6 +473,7 @@ function hurtPlayer(reason) {
   player.hurt(feel);
   audio.hurt();
   scoring.reset();
+  pressBufferT = 0;
   noodle.release();
   announce(`Hurt: ${reason}. Lanterns left: ${state.lives}`);
   if (state.lives <= 0) {
@@ -582,8 +594,9 @@ function menuInput() {
     }
   }
   // A click that landed outside every item must not stay latched and fire
-  // later when the cursor drifts onto an item.
-  input.takeMousePressed();
+  // later when the cursor drifts onto an item; right-clicks never leak
+  // into gameplay either.
+  input.takeMousePressed(); input.takeRightPressed();
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
   }
@@ -834,7 +847,7 @@ function step(dt) {
   particles.update(dt);
   camera.update(dt, player.x, player.y);
   audio.update(rng);
-  if (feel.frozen) { input.tick(dt); return; }
+  if (feel.frozen) { input.holdTick(dt); return; }
   const sdt = dt * feel.timeScale;
 
   switch (state.screen) {
@@ -858,33 +871,33 @@ function step(dt) {
       break;
     }
     case SCREENS.HOWTO:
-      input.takeMousePressed(); input.takeMouseReleased(); // keyboard-only screen: drop stray clicks
+      input.discardClicks(); // keyboard-only screen: drop stray clicks
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
     case SCREENS.MAP:
-      input.takeMousePressed(); input.takeMouseReleased();
+      input.discardClicks();
       if (input.takeKey('m') || input.takeKey('escape')) state.go(state.runActive ? SCREENS.PLAYING : SCREENS.TITLE);
       if (input.takeKey('enter') && !state.runActive) startRun();
       break;
     case SCREENS.INFO:
-      input.takeMousePressed(); input.takeMouseReleased();
+      input.discardClicks();
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
     case SCREENS.NIGHT_INTRO:
-      input.takeMousePressed(); input.takeMouseReleased(); // a click here must not become a throw on PLAYING entry
+      // Clicks latch through the intro and fire on the first PLAYING step.
       if (state.screenT > 2.2 || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       break;
     case SCREENS.BOSS_INTRO:
-      input.takeMousePressed(); input.takeMouseReleased();
       if (state.screenT > 2.4 || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       break;
     case SCREENS.PLAYING:
-      if (input.takeKey('tab')) state.dashboard = !state.dashboard;
-      if (input.takeKey('m')) { state.go(SCREENS.MAP); break; }
-      if (input.takeKey('escape')) { state.go(SCREENS.TITLE); break; }
+      if (input.takeKey('tab')) { state.dashboard = !state.dashboard; setDashboardArena(state.dashboard); }
+      if (input.takeKey('m')) { pressBufferT = 0; input.discardClicks(); state.go(SCREENS.MAP); break; }
+      if (input.takeKey('escape')) { pressBufferT = 0; input.discardClicks(); state.go(SCREENS.TITLE); break; }
       updatePlaying(sdt, !!SHOT);
       break;
     case SCREENS.DRAFT: {
+      input.takeRightPressed(); // right-clicks never leak into the next night
       if (input.takeKey('x') && state.rerollsLeft > 0) {
         state.rerollsLeft -= 1;
         state.draftChoices = draftThree(rng, state.ownedRecipes);
@@ -918,7 +931,11 @@ function step(dt) {
         boss = null;
         state.go(SCREENS.TITLE);
       };
-      if (input.takeKey('enter')) {
+      // A click restarts the run, same as Enter; release/right latches are
+      // dropped so they cannot leak into the new run.
+      const clicked = input.takeMousePressed();
+      input.takeMouseReleased(); input.takeRightPressed();
+      if (input.takeKey('enter') || clicked) {
         state.resetRun();
         scoring.reset();
         stains.clear();
@@ -931,7 +948,6 @@ function step(dt) {
       } else if (input.takeKey('escape')) {
         toTitle();
       }
-      input.takeMousePressed(); input.takeMouseReleased(); // keyboard-only screen
       break;
     }
   }

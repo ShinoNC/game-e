@@ -19,6 +19,11 @@ export class Input {
 
   _bind() {
     const c = this.canvas;
+    const track = (e) => {
+      const r = c.getBoundingClientRect();
+      this.mouseX = (e.clientX - r.left) * (1024 / r.width);
+      this.mouseY = (e.clientY - r.top) * (640 / r.height);
+    };
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
       if (!this.keys.has(k)) this.pressedKeys.add(k);
@@ -26,19 +31,23 @@ export class Input {
       if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
-    c.addEventListener('mousemove', (e) => {
-      const r = c.getBoundingClientRect();
-      this.mouseX = (e.clientX - r.left) * (1024 / r.width);
-      this.mouseY = (e.clientY - r.top) * (640 / r.height);
-    });
-    c.addEventListener('mousedown', (e) => {
+    // Pointer Events cover mouse, touch and pen through one path. Every
+    // event refreshes the logical coordinates first, so a press always
+    // lands where the pointer actually is, at any window size.
+    window.addEventListener('pointermove', track);
+    c.addEventListener('pointerdown', (e) => {
+      track(e);
       if (e.button === 0) { this.mouseDown = true; this.mousePressed = true; this.holdTime = 0; }
       if (e.button === 2) this.rightPressed = true;
       e.preventDefault();
     });
-    window.addEventListener('mouseup', (e) => {
+    window.addEventListener('pointerup', (e) => {
+      track(e);
       if (e.button === 0 && this.mouseDown) { this.mouseDown = false; this.mouseReleased = true; }
     });
+    const resetPointer = () => { this.mouseDown = false; this.keys.clear(); };
+    window.addEventListener('pointercancel', resetPointer);
+    window.addEventListener('blur', resetPointer);
     c.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
@@ -55,6 +64,17 @@ export class Input {
   tick(dt) {
     if (this.mouseDown) this.holdTime += dt;
     this.pressedKeys.clear();
+  }
+  // Frozen (hit-stop) steps only age the hold timer; latched key presses
+  // and clicks survive until the sim resumes.
+  holdTick(dt) {
+    if (this.mouseDown) this.holdTime += dt;
+  }
+  // Drop every latched click so none leaks into the next screen.
+  discardClicks() {
+    this.mousePressed = false;
+    this.mouseReleased = false;
+    this.rightPressed = false;
   }
   // Snapshot/restore the real player's input around the attract-mode demo,
   // so demo steering never leaks into menu hover/click handling.
