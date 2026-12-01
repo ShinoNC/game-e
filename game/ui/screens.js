@@ -5,7 +5,8 @@
 
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, drawVectorNumber, formatScore, panelChrome, barMeter } from '../engine/text.js';
-import { nightDef } from '../content/nights.js';
+import { nightDef, NIGHTS } from '../content/nights.js';
+import { RECIPES } from '../content/recipes.js';
 import { bossDef } from '../content/bosses.js';
 
 export const MENU_ITEMS = [
@@ -147,36 +148,55 @@ export function drawBossIntro(ctx, W, H, bossId, t) {
 export function drawGameOver(ctx, W, H, state, time) {
   ctx.fillStyle = 'rgba(2,4,16,0.85)';
   ctx.fillRect(0, 0, W, H);
-  outlinedText(ctx, 'THE STALL CLOSES', W / 2, 118, 72, PALETTE.vermillion, 'center');
-  labelText(ctx, 'The last lantern gutters out. The ghosts eat well tonight.', W / 2, 152, 19, PALETTE.cream, 'center');
-  labelText(ctx, 'FINAL SCORE', W / 2, 196, 22, PALETTE.amber, 'center');
-  drawVectorNumber(ctx, formatScore(state.score), W / 2, 296, 88, PALETTE.amber, 'center');
+  outlinedText(ctx, 'THE STALL CLOSES', W / 2, 100, 72, PALETTE.vermillion, 'center');
+  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${state.dawnIn()} AM`, W / 2, 136, 20, PALETTE.cream, 'center');
+  labelText(ctx, 'FINAL SCORE', W / 2, 176, 22, PALETTE.amber, 'center');
+  drawVectorNumber(ctx, formatScore(state.score), W / 2, 272, 88, PALETTE.amber, 'center');
   if (state.score >= state.bestScore && state.score > 0) {
     ctx.fillStyle = PALETTE.vermillion;
-    ctx.fillRect(W / 2 - 92, 312, 184, 30);
+    ctx.fillRect(W / 2 - 92, 288, 184, 30);
     ctx.strokeStyle = PALETTE.cream;
     ctx.lineWidth = 2;
-    ctx.strokeRect(W / 2 - 92, 312, 184, 30);
-    labelText(ctx, 'NEW RECORD!', W / 2, 334, 19, PALETTE.cream, 'center');
+    ctx.strokeRect(W / 2 - 92, 288, 184, 30);
+    labelText(ctx, '★ NEW RECORD!', W / 2, 310, 19, PALETTE.cream, 'center');
   }
+  // NIGHTS SURVIVED strip — the 7-night map folded into the game-over screen
+  const total = NIGHTS.length;
+  const pct = Math.round(((state.night - 1) / total) * 100 + 14);
+  const px = W / 2 - 380, py = 336, pw = 760, ph = 78;
+  panelChrome(ctx, px, py, pw, ph, PALETTE.amber, 'NIGHTS SURVIVED');
+  const cellW = 72, gap = 8, cellsW = total * cellW + (total - 1) * gap;
+  const cx0 = px + (pw - cellsW - 150) / 2;
+  for (let i = 0; i < total; i++) {
+    const cx = cx0 + i * (cellW + gap), cy = py + 34;
+    const cleared = i < state.night - 1, failed = i === state.night - 1;
+    ctx.fillStyle = cleared ? 'rgba(87,230,196,0.18)' : failed ? 'rgba(230,57,70,0.25)' : 'rgba(255,243,224,0.06)';
+    ctx.fillRect(cx, cy, cellW, 34);
+    ctx.strokeStyle = cleared ? PALETTE.jade : failed ? PALETTE.vermillion : 'rgba(255,243,224,0.35)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx, cy, cellW, 34);
+    labelText(ctx, `${cleared ? '✓' : failed ? '✕' : '░'} N${i + 1}`, cx + cellW / 2, cy + 23, 17,
+      cleared ? PALETTE.jade : failed ? PALETTE.vermillion : PALETTE.cream, 'center');
+  }
+  outlinedText(ctx, `${state.night}/${total} · ${pct}%`, px + pw - 75, py + 60, 24, PALETTE.amber, 'center');
+  const mm = String(Math.floor(state.runTime / 60)).padStart(2, '0');
+  const ss = String(Math.floor(state.runTime % 60)).padStart(2, '0');
   const stats = [
-    ['NIGHTS SURVIVED', String(state.nightsSurvived)],
     ['BEST CHAIN', String(state.bestChain)],
-    ['SPIRITS SLURPED', String(state.spiritsSlurped)],
-    ['RECIPES DRAFTED', String(state.ownedRecipes.length)],
-    ['TIPS EARNED', formatScore(state.tips)],
-    ['REACHED', `NIGHT ${state.night}`],
+    ['SLURPED', formatScore(state.spiritsSlurped)],
+    ['RECIPES', `${state.ownedRecipes.length}/${RECIPES.length}`],
+    ['TIME', `${mm}:${ss}`],
   ];
   stats.forEach(([k, v], i) => {
-    const col = i % 3, row = Math.floor(i / 3);
-    const x = 232 + col * 200, y = 392 + row * 86;
-    panelChrome(ctx, x, y, 184, 72, PALETTE.amber);
-    labelText(ctx, k, x + 92, y + 26, 14, PALETTE.amber, 'center');
-    outlinedText(ctx, v, x + 92, y + 60, 30, PALETTE.cream, 'center');
+    const x = W / 2 - 380 + i * 194, y = 430;
+    panelChrome(ctx, x, y, 182, 72, PALETTE.amber);
+    labelText(ctx, k, x + 91, y + 26, 15, PALETTE.amber, 'center');
+    outlinedText(ctx, v, x + 91, y + 60, 30, PALETTE.cream, 'center');
   });
   if (Math.floor(time * 1.6) % 2 === 0) {
-    outlinedText(ctx, 'PRESS ENTER TO RESTART', W / 2, 592, 30, PALETTE.jade, 'center');
+    outlinedText(ctx, 'PRESS ENTER TO RESTART', W / 2, 552, 24, PALETTE.jade, 'center');
   }
+  labelText(ctx, '[R] Retry night · [Esc] Title', W / 2, 588, 16, PALETTE.cream, 'center');
 }
 
 export function drawVictory(ctx, W, H, state, time) {

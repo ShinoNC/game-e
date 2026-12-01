@@ -282,7 +282,7 @@ function damageSpirit(s, amount, source) {
 // ---------------- update ----------------
 
 function updatePlaying(dt, demo = false) {
-  if (!demo) state.nightTime += dt;
+  if (!demo) { state.nightTime += dt; state.runTime += dt; }
   const mods = state.mods;
   const nd = nightDef(state.night);
 
@@ -704,6 +704,10 @@ function stageShot(name) {
     state.night = 5;
     state.bestScore = 100000; // this run beats it → NEW RECORD badge
     state.lives = 0;
+    state.bestChain = 24;
+    state.spiritsSlurped = 1284;
+    state.runTime = 761; // 12:41
+    state.nightTime = 19; // 02:41 AM
     state.go(SCREENS.GAMEOVER);
   }
 }
@@ -878,16 +882,30 @@ function step(dt) {
       break;
     }
     case SCREENS.GAMEOVER:
-    case SCREENS.VICTORY:
-      if (input.takeKey('enter')) {
+    case SCREENS.VICTORY: {
+      const toTitle = () => {
         state.resetRun();
         scoring.reset();
         stains.clear();
         spirits = [];
         boss = null;
         state.go(SCREENS.TITLE);
+      };
+      if (input.takeKey('enter')) {
+        state.resetRun();
+        scoring.reset();
+        stains.clear();
+        startNight(1);
+      } else if (state.screen === SCREENS.GAMEOVER && input.takeKey('r')) {
+        state.lives = 3;
+        scoring.reset();
+        stains.clear();
+        startNight(state.night);
+      } else if (input.takeKey('escape')) {
+        toTitle();
       }
       break;
+    }
   }
   input.tick(dt);
 }

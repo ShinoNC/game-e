@@ -43,6 +43,7 @@ export class GameState {
     this.tips = 0;
     this.bossesBeaten = 0;
     this.nightTime = 0;
+    this.runTime = 0;
     this.lives = 3;
     this.bestChain = 0;
     this.spiritsSlurped = 0;
