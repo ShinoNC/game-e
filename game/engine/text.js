@@ -1,21 +1,67 @@
-// engine/text.js — arcade text helpers: outlined labels, hand-drawn vector
-// score numerals, and the WCAG contrast guard used by the HUD audit.
+// engine/text.js — arcade text helpers: Bebas Neue display lettering with
+// the house outline rule (stroke = max(4px, 0.28 × size), drawn before the
+// fill), Baloo 2 labels, panel chrome, hard sprite shadows, hand-drawn
+// vector score numerals, and the WCAG contrast guard for the HUD audit.
 
 export function outlinedText(ctx, text, x, y, size, fill, align = 'center', lineWidth = 0) {
-  ctx.font = `700 ${size}px SlurpSans, sans-serif`;
+  ctx.font = `${size}px BebasNeue, sans-serif`;
   ctx.textAlign = align;
-  ctx.lineWidth = lineWidth || Math.max(3, size / 7);
-  ctx.strokeStyle = 'rgba(20,20,43,0.92)';
+  ctx.lineWidth = lineWidth || Math.max(4, size * 0.28);
+  ctx.strokeStyle = '#000000';
+  ctx.lineJoin = 'round';
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
 }
 
 export function labelText(ctx, text, x, y, size, fill, align = 'left') {
-  ctx.font = `700 ${size}px SlurpSans, sans-serif`;
+  ctx.font = `700 ${size}px Baloo2, sans-serif`;
   ctx.textAlign = align;
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
+}
+
+// Panel chrome: near-black fill, 3px black border, 2px accent inset,
+// optional 18px header with a 2px underline.
+export function panelChrome(ctx, x, y, w, h, accent = '#FFB347', header = null) {
+  ctx.fillStyle = 'rgba(8,6,18,0.95)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  if (header) {
+    labelText(ctx, header, x + 14, y + 24, 18, accent, 'left');
+    ctx.fillStyle = accent;
+    ctx.fillRect(x + 14, y + 30, w - 28, 2);
+  }
+}
+
+// Hard sprite shadow: a parallelogram skewed 30°, 1.8× the sprite height.
+export function hardShadow(ctx, x, y, w, h) {
+  const len = h * 1.8;
+  const dx = len * Math.cos(Math.PI / 6);
+  const dy = len * Math.sin(Math.PI / 6) * 0.35;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y);
+  ctx.lineTo(x + w / 2, y);
+  ctx.lineTo(x + w / 2 + dx, y + dy);
+  ctx.lineTo(x - w / 2 + dx, y + dy);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function barMeter(ctx, x, y, w, h, frac, color) {
+  ctx.fillStyle = 'rgba(255,243,224,0.14)';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, h);
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(x, y, w, h);
 }
 
 // Hand-drawn vector numerals (seven-segment style strokes) for the score,

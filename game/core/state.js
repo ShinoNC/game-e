@@ -2,6 +2,8 @@
 // playing, recipe draft, boss intro, victory, game over. One object the
 // whole game reads; screens render from it, the sim mutates it.
 
+import { RECIPE_SETS } from '../content/recipes.js';
+
 export const SCREENS = {
   TITLE: 'title',
   HOWTO: 'howto',
@@ -11,18 +13,36 @@ export const SCREENS = {
   BOSS_INTRO: 'boss-intro',
   VICTORY: 'victory',
   GAMEOVER: 'gameover',
+  MAP: 'map',
+  INFO: 'info',
 };
+
+export const NIGHT_SECONDS = 180; // one night of market time, for DAWN IN
 
 export class GameState {
   constructor() {
     this.screen = SCREENS.TITLE;
     this.screenT = 0;
+    // persistent across runs (title screen bookkeeping)
+    this.bestScore = 214880;
+    this.recentRuns = [
+      { pct: 71, result: 'GAME OVER', score: 128450 },
+      { pct: 57, result: 'GAME OVER', score: 86400 },
+      { pct: 100, result: 'DAWN!', score: 214880 },
+    ];
+    this.menuSel = 1; // NEW RUN
+    this.runActive = false;
+    this.info = null;
+    this.dashboard = false;
     this.resetRun();
   }
 
   resetRun() {
     this.night = 1;
     this.score = 0;
+    this.tips = 0;
+    this.bossesBeaten = 0;
+    this.nightTime = 0;
     this.lives = 3;
     this.bestChain = 0;
     this.spiritsSlurped = 0;
@@ -43,17 +63,42 @@ export class GameState {
   applyRecipe(recipe) {
     this.ownedRecipes.push(recipe.id);
     const m = this.mods;
-    for (const [k, v] of Object.entries(recipe.mod)) {
-      if (k === 'lives') { this.lives += v; continue; }
-      if (k === 'armor') { m.armor += v; this.armorReady = true; continue; }
-      if (k === 'whipDamage' || k === 'splashDamage' || k === 'chainWindow' || k === 'slowmo' || k === 'bonusSpark') m[k] += v;
-      else m[k] = (m[k] ?? 1) * v;
+    const applyMod = (mod) => {
+      for (const [k, v] of Object.entries(mod)) {
+        if (k === 'lives') { this.lives += v; continue; }
+        if (k === 'armor') { m.armor += v; this.armorReady = true; continue; }
+        if (k === 'whipDamage' || k === 'splashDamage' || k === 'chainWindow' || k === 'slowmo' || k === 'bonusSpark') m[k] += v;
+        else m[k] = (m[k] ?? 1) * v;
+      }
+    };
+    applyMod(recipe.mod);
+    // set bonuses land the moment a set completes
+    for (const set of RECIPE_SETS) {
+      if (set.members.every((id) => this.ownedRecipes.includes(id)) && !this.setsDone?.includes(set.id)) {
+        (this.setsDone ??= []).push(set.id);
+        applyMod(set.mod);
+      }
     }
   }
 
   go(screen) {
     this.screen = screen;
     this.screenT = 0;
+  }
+
+  finishRun(won) {
+    const pct = won ? 100 : Math.round(((this.night - 1) / 7) * 100 + 14);
+    this.recentRuns.unshift({ pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score });
+    this.recentRuns = this.recentRuns.slice(0, 3);
+    if (this.score > this.bestScore) this.bestScore = this.score;
+    this.runActive = false;
+  }
+
+  dawnIn() {
+    const left = Math.max(0, NIGHT_SECONDS - this.nightTime);
+    const m = Math.floor(left / 60);
+    const s = Math.floor(left % 60);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
   tick(dt) { this.screenT += dt; }

@@ -12,6 +12,7 @@ export class Player {
     this.vx = 0;
     this.vy = 0;
     this.radius = 17;
+    this.hp = 100; // one lantern's worth of health; 3 hits gutter it
     this.speed = 252;
     this.facing = 1;
     this.dashT = 0;
@@ -55,8 +56,8 @@ export class Player {
     }
     // hand follows the mouse side of the body
     const mx = input.mouseX - this.x;
-    this.handX = this.x + clamp(mx * 0.08, -18, 18) + this.facing * 8;
-    this.handY = this.y - 8;
+    this.handX = this.x + clamp(mx * 0.08, -22, 22) + this.facing * 10;
+    this.handY = this.y - 14;
   }
 
   hurt(feel) {
@@ -67,64 +68,101 @@ export class Player {
   }
 
   draw(ctx, time, fever) {
-    const bob = Math.sin(this.walkPhase) * 1.6;
+    // CHEF BÚN — 96px tall: nón lá with a bowl badge, cream apron,
+    // vermillion belt, ladle in the free hand, black 4px outlines.
+    const bob = Math.sin(this.walkPhase) * 2.2;
     const x = this.x, y = this.y + bob * 0.4;
+    const f = this.facing;
     const blink = this.iframes > 0 && Math.floor(time * 18) % 2 === 0;
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
-    // shadow
-    ctx.fillStyle = 'rgba(10,10,24,0.45)';
+    const ink = '#000000';
+    const outline = (w = 4) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.stroke(); };
+    // hard shadow: parallelogram skewed 30°, 1.8× height
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.beginPath();
-    ctx.ellipse(x, this.y + 16, 18, 5, 0, 0, Math.PI * 2);
+    ctx.moveTo(x - 20, this.y + 34);
+    ctx.lineTo(x + 20, this.y + 34);
+    ctx.lineTo(x + 20 + 150, this.y + 34 + 30);
+    ctx.lineTo(x - 20 + 150, this.y + 34 + 30);
+    ctx.closePath();
     ctx.fill();
-    // body: apron over dark robe
+    // legs / robe skirt
     ctx.fillStyle = this.hurtT > 0 ? '#E63946' : '#2A2A55';
     ctx.beginPath();
-    ctx.roundRect(x - 13, y - 8, 26, 26, 8);
-    ctx.fill();
+    ctx.roundRect(x - 17, y + 6, 34, 28, 8);
+    ctx.fill(); outline();
+    // torso + cream apron
+    ctx.fillStyle = this.hurtT > 0 ? '#E63946' : '#34346B';
+    ctx.beginPath();
+    ctx.roundRect(x - 19, y - 22, 38, 32, 9);
+    ctx.fill(); outline();
     ctx.fillStyle = '#FFF3E0';
     ctx.beginPath();
-    ctx.roundRect(x - 9, y - 2, 18, 18, 5);
-    ctx.fill();
+    ctx.roundRect(x - 13, y - 14, 26, 26, 6);
+    ctx.fill(); outline(3);
+    // vermillion belt
     ctx.fillStyle = '#E63946';
-    ctx.fillRect(x - 9, y + 4, 18, 3);
-    // head + chef hat
+    ctx.fillRect(x - 13, y + 2, 26, 5);
+    // head
     ctx.fillStyle = '#F2C894';
     ctx.beginPath();
-    ctx.arc(x, y - 15, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFF3E0';
+    ctx.arc(x, y - 32, 12, 0, Math.PI * 2);
+    ctx.fill(); outline();
+    // nón lá (conical hat) with bowl badge
+    ctx.fillStyle = '#E8C98A';
     ctx.beginPath();
-    ctx.roundRect(x - 10, y - 30, 20, 11, 5);
-    ctx.fill();
+    ctx.moveTo(x - 26, y - 40);
+    ctx.lineTo(x, y - 58);
+    ctx.lineTo(x + 26, y - 40);
+    ctx.closePath();
+    ctx.fill(); outline();
+    ctx.fillStyle = '#E63946';
     ctx.beginPath();
-    ctx.arc(x - 6, y - 30, 6, 0, Math.PI * 2);
-    ctx.arc(x + 6, y - 30, 6, 0, Math.PI * 2);
-    ctx.arc(x, y - 33, 7, 0, Math.PI * 2);
+    ctx.arc(x, y - 47, 5, 0, Math.PI);
+    ctx.closePath();
     ctx.fill();
     // eyes toward facing
     ctx.fillStyle = '#14142B';
     ctx.beginPath();
-    ctx.arc(x + this.facing * 3 - 3, y - 15, 1.6, 0, Math.PI * 2);
-    ctx.arc(x + this.facing * 3 + 3, y - 15, 1.6, 0, Math.PI * 2);
+    ctx.arc(x + f * 4 - 4, y - 32, 2.1, 0, Math.PI * 2);
+    ctx.arc(x + f * 4 + 4, y - 32, 2.1, 0, Math.PI * 2);
     ctx.fill();
-    // arm to hand
-    ctx.strokeStyle = '#2A2A55';
-    ctx.lineWidth = 6;
+    // ladle arm (free hand, opposite the noodle hand)
+    const lx = x - f * 22, ly = y - 6 + Math.sin(this.walkPhase) * 2;
+    ctx.strokeStyle = '#34346B';
+    ctx.lineWidth = 8;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x + this.facing * 8, y - 4);
+    ctx.moveTo(x - f * 14, y - 14);
+    ctx.lineTo(lx, ly);
+    ctx.stroke();
+    ctx.strokeStyle = '#8A6A3A';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.lineTo(lx - f * 8, ly - 12);
+    ctx.stroke();
+    ctx.fillStyle = '#C8C8D8';
+    ctx.beginPath();
+    ctx.arc(lx - f * 9, ly - 14, 6, 0, Math.PI * 2);
+    ctx.fill(); outline(2.5);
+    // noodle arm to hand
+    ctx.strokeStyle = '#34346B';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(x + f * 14, y - 14);
     ctx.lineTo(this.handX, this.handY);
     ctx.stroke();
     ctx.fillStyle = '#F2C894';
     ctx.beginPath();
-    ctx.arc(this.handX, this.handY, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(this.handX, this.handY, 5.5, 0, Math.PI * 2);
+    ctx.fill(); outline(2.5);
     if (fever) {
       ctx.strokeStyle = 'rgba(255,90,60,0.85)';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(x, y - 4, 26 + Math.sin(time * 9) * 2, 0, Math.PI * 2);
+      ctx.arc(x, y - 8, 40 + Math.sin(time * 9) * 2.5, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

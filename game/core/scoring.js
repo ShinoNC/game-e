@@ -19,9 +19,16 @@ export class Scoring {
     this.feverDur = 8;
     this.bestChain = 0;
     this.announced = new Set();
+    this.lastMilestone = null;
+    this.lastMilestoneAt = 0;
   }
 
   get fever() { return this.feverT > 0; }
+
+  get feverFrac() {
+    if (this.feverT > 0) return Math.min(1, this.feverT / this.feverDur);
+    return Math.min(1, this.chain / 25);
+  }
 
   onKO(baseScore, mods, feel, audio, x, y) {
     this.chain += 1;
@@ -32,6 +39,8 @@ export class Scoring {
     for (const rung of CALLOUT_LADDER) {
       if (this.chain === rung.at && !this.announced.has(rung.at)) {
         this.announced.add(rung.at);
+        this.lastMilestone = rung.text.replace('!', '');
+        this.lastMilestoneAt = rung.at;
         feel.callout(rung.text, rung.sub, rung.at >= 25 ? '#FF5A3C' : '#FFD166', rung.at >= 15 ? 72 : 60);
         audio.combo(this.chain);
         if (rung.at === 25) this.feverT = this.feverDur * mods.feverDur;
@@ -48,6 +57,7 @@ export class Scoring {
         this.chain = 0;
         this.multiplier = 1;
         this.announced.clear();
+        this.lastMilestone = null;
       }
     }
     if (this.feverT > 0) this.feverT -= dt;

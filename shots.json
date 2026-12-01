@@ -1,1 +1,1 @@
-[{"name":"1-play.jpg","query":"?shot=play&seed=20261202"},{"name":"2-draft.jpg","query":"?shot=draft&seed=20261202"},{"name":"3-boss.jpg","query":"?shot=boss&seed=20261202"},{"name":"4-end.jpg","query":"?shot=end&seed=20261202"}]
+[{"name":"01-gameplay.jpg","query":"?shot=play&seed=20261202"},{"name":"02-title.png","query":"?shot=title&seed=20261202"},{"name":"03-recipe.png","query":"?shot=draft&seed=20261202"},{"name":"04-map.png","query":"?shot=map&seed=20261202"},{"name":"05-gameover.png","query":"?shot=end&seed=20261202"}]

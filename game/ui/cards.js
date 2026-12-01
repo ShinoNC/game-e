@@ -1,22 +1,21 @@
-// ui/cards.js — recipe draft cards: three named cards between nights,
-// picked with 1/2/3 or a click. Each card: name, icon, effect, flavour.
+// ui/cards.js — recipe draft screen (Screenshot Director layout):
+// header, three rarity cards with tip costs, cookbook row, set bonuses.
 
 import { PALETTE } from '../engine/palette.js';
-import { outlinedText, labelText } from '../engine/text.js';
+import { outlinedText, labelText, panelChrome, formatScore } from '../engine/text.js';
+import { setProgress, recipeById } from '../content/recipes.js';
 
-export function cardRects(W, H) {
-  const cw = 264, ch = 330, gap = 26;
-  const total = cw * 3 + gap * 2;
-  const x0 = (W - total) / 2;
-  const y = (H - ch) / 2 + 26;
-  return [0, 1, 2].map((i) => ({ x: x0 + i * (cw + gap), y, w: cw, h: ch }));
+const RARITY_COLOR = { COMMON: '#B8C4D8', RARE: '#57E6C4', EPIC: '#FFB347' };
+
+export function cardRects() {
+  return [32, 360, 688].map((x) => ({ x, y: 96, w: 304, h: 296 }));
 }
 
 function drawIcon(ctx, icon, x, y, r) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.strokeStyle = PALETTE.lanternHot;
-  ctx.fillStyle = PALETTE.lanternHot;
+  ctx.strokeStyle = PALETTE.amber;
+  ctx.fillStyle = PALETTE.amber;
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
   switch (icon) {
@@ -92,10 +91,10 @@ function drawIcon(ctx, icon, x, y, r) {
   ctx.restore();
 }
 
-function wrapText(ctx, text, x, y, maxW, lineH, size, color, align = 'center') {
-  ctx.font = `700 ${size}px SlurpSans, sans-serif`;
+function wrapText(ctx, text, x, y, maxW, lineH, size, color) {
+  ctx.font = `700 ${size}px Baloo2, sans-serif`;
   ctx.fillStyle = color;
-  ctx.textAlign = align;
+  ctx.textAlign = 'center';
   const words = text.split(' ');
   let line = '';
   let ly = y;
@@ -111,43 +110,60 @@ function wrapText(ctx, text, x, y, maxW, lineH, size, color, align = 'center') {
   return ly;
 }
 
-export function drawDraft(ctx, choices, W, H, hover = -1, time = 0) {
-  ctx.fillStyle = 'rgba(18,18,42,0.72)';
+export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
+  const choices = state.draftChoices;
+  ctx.fillStyle = 'rgba(2,4,16,0.78)';
   ctx.fillRect(0, 0, W, H);
-  outlinedText(ctx, 'TONIGHT’S RECIPE', W / 2, 96, 44, PALETTE.lanternHot, 'center', 6);
-  labelText(ctx, 'Pick one — press 1, 2 or 3, or click a card', W / 2, 128, 18, PALETTE.cream, 'center');
-  const rects = cardRects(W, H);
+  outlinedText(ctx, 'TONIGHT’S RECIPE', W / 2, 66, 40, PALETTE.amber, 'center');
+  labelText(ctx, `Night ${state.night} survived — pick one recipe for the run · TIPS ${formatScore(state.tips)}`, W / 2, 86, 18, PALETTE.cream, 'center');
+  const rects = cardRects();
+  const cheapest = Math.min(...choices.map((c) => c.cost));
   choices.forEach((r, i) => {
     const rect = rects[i];
-    const lift = hover === i ? -10 : 0;
+    const lift = hover === i ? -8 : 0;
     const y = rect.y + lift;
-    ctx.fillStyle = hover === i ? '#3A2A4E' : '#241E3E';
-    ctx.beginPath();
-    ctx.roundRect(rect.x, y, rect.w, rect.h, 16);
-    ctx.fill();
-    ctx.strokeStyle = hover === i ? PALETTE.lanternHot : PALETTE.lantern;
-    ctx.lineWidth = hover === i ? 4 : 2.5;
-    ctx.stroke();
-    // key badge
+    const accent = RARITY_COLOR[r.rarity] || PALETTE.amber;
+    panelChrome(ctx, rect.x, y, rect.w, rect.h, accent);
+    if (hover === i) {
+      ctx.strokeStyle = PALETTE.cream;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rect.x + 9, y + 9, rect.w - 18, rect.h - 18);
+    }
+    labelText(ctx, r.rarity, rect.x + 18, y + 34, 18, accent, 'left');
+    labelText(ctx, `${formatScore(r.cost)} TIPS`, rect.x + rect.w - 18, y + 34, 18, state.tips >= r.cost || r.cost === cheapest ? PALETTE.amber : PALETTE.vermillion, 'right');
+    drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 96, 28);
+    outlinedText(ctx, r.name, rect.x + rect.w / 2, y + 156, 30, PALETTE.cream, 'center');
+    wrapText(ctx, r.desc, rect.x + rect.w / 2, y + 188, rect.w - 40, 23, 18, PALETTE.jade);
+    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 66, rect.w - 40, 20, 15, PALETTE.amber);
+    // TAKE IT button
+    const by = y + rect.h - 44;
     ctx.fillStyle = PALETTE.vermillion;
-    ctx.beginPath();
-    ctx.arc(rect.x + 30, y + 30, 17, 0, Math.PI * 2);
-    ctx.fill();
-    labelText(ctx, String(i + 1), rect.x + 30, y + 38, 20, PALETTE.cream, 'center');
-    drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 92, 30);
-    outlinedText(ctx, r.name, rect.x + rect.w / 2, y + 156, 24, PALETTE.cream, 'center', 4);
-    wrapText(ctx, r.desc, rect.x + rect.w / 2, y + 192, rect.w - 36, 22, 17, PALETTE.spirit);
-    ctx.fillStyle = 'rgba(255,158,74,0.5)';
-    ctx.fillRect(rect.x + 26, y + rect.h - 78, rect.w - 52, 2);
-    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 52, rect.w - 36, 20, 15, PALETTE.lanternHot);
+    ctx.fillRect(rect.x + 52, by, rect.w - 104, 30);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rect.x + 52, by, rect.w - 104, 30);
+    labelText(ctx, `[TAKE IT ${i + 1}]`, rect.x + rect.w / 2, by + 21, 17, PALETTE.cream, 'center');
   });
+  // COOKBOOK row y412–456
+  panelChrome(ctx, 32, 412, 960, 44, PALETTE.jade);
+  labelText(ctx, `COOKBOOK — COOKED ${state.ownedRecipes.length}/18`, 48, 440, 18, PALETTE.jade, 'left');
+  const ownedNames = state.ownedRecipes.slice(-6).map((id) => recipeById(id).name).join(' · ');
+  labelText(ctx, ownedNames || 'nothing cooked yet', 976, 440, 16, PALETTE.cream, 'right');
+  // SET BONUS panels y464–548
+  setProgress(state.ownedRecipes).forEach((s, i) => {
+    const x = 32 + i * 328;
+    panelChrome(ctx, x, 464, 304, 84, s.complete ? PALETTE.jade : PALETTE.amber, s.name);
+    labelText(ctx, s.members.map((m) => recipeById(m).name).join(' + '), x + 16, 516, 13, PALETTE.cream, 'left');
+    labelText(ctx, `${s.have}/3 — ${s.bonus}${s.complete ? ' ✓ ACTIVE' : ''}`, x + 16, 538, 16, s.complete ? PALETTE.jade : PALETTE.amber, 'left');
+  });
+  labelText(ctx, '1–3 or CLICK — take recipe · tips are earned from every slurp', W / 2, 584, 16, 'rgba(255,243,224,0.85)', 'center');
 }
 
 export function draftPickAt(choices, W, H, mx, my) {
-  const rects = cardRects(W, H);
+  const rects = cardRects();
   for (let i = 0; i < choices.length; i++) {
     const r = rects[i];
-    if (mx >= r.x && mx <= r.x + r.w && my >= r.y - 10 && my <= r.y + r.h) return i;
+    if (mx >= r.x && mx <= r.x + r.w && my >= r.y - 8 && my <= r.y + r.h) return i;
   }
   return -1;
 }

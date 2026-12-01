@@ -23,8 +23,10 @@ import { Market } from './world/market.js';
 import { LanternStrings } from './world/lanterns.js';
 import { FloorStains } from './world/stains.js';
 import { drawHud, drawFeverVignette } from './ui/hud.js';
-import { drawTitle, drawHowTo, drawNightIntro, drawBossIntro, drawGameOver, drawVictory } from './ui/screens.js';
+import { drawTitle, drawHowTo, drawNightIntro, drawBossIntro, drawGameOver, drawVictory, drawInfo, MENU_ITEMS, menuItemRect } from './ui/screens.js';
 import { drawDraft, draftPickAt } from './ui/cards.js';
+import { drawDashboard } from './ui/dashboard.js';
+import { drawMap } from './ui/map.js';
 import { PALETTE } from './engine/palette.js';
 
 const W = 1024, H = 640;
@@ -68,6 +70,9 @@ function announce(msg) { if (statusEl) statusEl.textContent = msg; }
 
 function startNight(n) {
   state.night = n;
+  state.nightTime = 0;
+  state.runActive = true;
+  player.hp = 100;
   const nd = nightDef(n);
   spawnQueue = [];
   for (const [type, count] of nd.roster) for (let i = 0; i < count; i++) spawnQueue.push(type);
@@ -101,6 +106,7 @@ function nightCleared() {
   state.nightsSurvived = state.night;
   scoring.reset();
   if (state.night >= 7) {
+    state.finishRun(true);
     state.go(SCREENS.VICTORY);
     audio.fanfare();
     announce('Dawn breaks. You win.');
@@ -137,6 +143,7 @@ const events = {
     state.koCount += 1;
     const gained = scoring.onKO(s.def.score, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
+    state.tips += Math.round(gained / 10);
     state.bestChain = Math.max(state.bestChain, scoring.bestChain);
     broth.gain(7);
     spawnChainBurst(particles, s.x, s.y, scoring.chain, rng);
@@ -218,6 +225,7 @@ const events = {
     particles.steam(b.x, b.y + 20, 6, rng);
   },
   onBossKO(b) {
+    state.bossesBeaten += 1;
     state.score += Math.round(b.def.score * state.mods.scoreMult);
     feel.callout('BOSS SLURPED!', b.def.name, '#FFD166', 68);
     feel.hitStop(0.18);
@@ -240,6 +248,7 @@ function damageSpirit(s, amount, source) {
 // ---------------- update ----------------
 
 function updatePlaying(dt, demo = false) {
+  if (!demo) state.nightTime += dt;
   const mods = state.mods;
   const nd = nightDef(state.night);
 
@@ -410,13 +419,18 @@ function hurtPlayer(reason) {
     return;
   }
   if (state.mods.slowmo) feel.slowMo(0.35, 1);
-  state.lives -= 1;
+  player.hp -= 34;
+  if (player.hp <= 0) {
+    state.lives -= 1;
+    player.hp = 100;
+  }
   player.hurt(feel);
   audio.hurt();
   scoring.reset();
   noodle.release();
   announce(`Hurt: ${reason}. Lanterns left: ${state.lives}`);
   if (state.lives <= 0) {
+    state.finishRun(false);
     state.go(SCREENS.GAMEOVER);
     audio.gameOver();
     announce('Game over. The stall closes.');
@@ -451,65 +465,189 @@ function autopilot(dt) {
   if (mDown) input.holdTime += dt; else if (mRel) { /* released */ }
 }
 
+// ---------------- title menu ----------------
+
+function startRun() {
+  audio.ensure();
+  state.resetRun();
+  scoring.reset();
+  stains.clear();
+  startNight(1);
+}
+
+function startBossRush() {
+  audio.ensure();
+  state.resetRun();
+  scoring.reset();
+  stains.clear();
+  startNight(3);
+  spawnQueue = [];
+  waveTotal = 0;
+  state.bossDone = true;
+  startBoss();
+}
+
+function openInfo(title, lines) {
+  state.info = { title, lines };
+  state.go(SCREENS.INFO);
+}
+
+function activateMenu(i) {
+  const label = MENU_ITEMS[i].label;
+  audio.ensure();
+  switch (label) {
+    case 'CONTINUE':
+      if (state.runActive) state.go(SCREENS.PLAYING);
+      break;
+    case 'NEW RUN': startRun(); break;
+    case 'BOSS RUSH': startBossRush(); break;
+    case 'CHALLENGES':
+      openInfo('CHALLENGES', [
+        `SLURP 100 SPIRITS — ${Math.min(100, state.spiritsSlurped)}/100`,
+        `CHAIN ×15 IN ONE NIGHT — best ${state.bestChain}`,
+        `CLEAR NIGHT 3 WITHOUT LOSING A LANTERN`,
+        `DRAFT 10 RECIPES IN ONE RUN — ${state.ownedRecipes.length}/10`,
+        `BEAT THE LAST ORDER (NIGHT 7 BOSS)`,
+      ]);
+      break;
+    case 'GUIDE':
+    case 'HOW TO PLAY': state.go(SCREENS.HOWTO); break;
+    case 'MAP': state.go(SCREENS.MAP); break;
+    case 'ACHIEVEMENTS':
+      openInfo('ACHIEVEMENTS', [
+        `${state.bestChain >= 3 ? '✓' : '·'} FIRST TRIPLE — chain ×3`,
+        `${state.bestChain >= 8 ? '✓' : '·'} TORNADO CHEF — chain ×8`,
+        `${state.spiritsSlurped >= 50 ? '✓' : '·'} BIG APPETITE — 50 spirits slurped`,
+        `${state.ownedRecipes.length >= 6 ? '✓' : '·'} RECIPE COLLECTOR — 6 recipes in a run`,
+        `${state.nightsSurvived >= 3 ? '✓' : '·'} HALF THE NIGHT — survive 3 nights`,
+        `${state.nightsSurvived >= 7 ? '✓' : '·'} DAWN BREAKER — survive all 7 nights`,
+      ]);
+      break;
+    case 'STATS':
+      openInfo('STATS', [
+        `BEST SCORE — ${state.bestScore.toLocaleString('en-US')}`,
+        `CURRENT RUN SCORE — ${state.score.toLocaleString('en-US')}`,
+        `TIPS EARNED — ${state.tips.toLocaleString('en-US')}`,
+        `SPIRITS SLURPED — ${state.spiritsSlurped}`,
+        `BEST CHAIN — ×${state.bestChain}`,
+        `RECIPES THIS RUN — ${state.ownedRecipes.length}/18`,
+      ]);
+      break;
+  }
+}
+
+function menuInput() {
+  if (input.takeKey('arrowdown') || input.takeKey('s')) state.menuSel = (state.menuSel + 1) % MENU_ITEMS.length;
+  if (input.takeKey('arrowup') || input.takeKey('w')) state.menuSel = (state.menuSel + MENU_ITEMS.length - 1) % MENU_ITEMS.length;
+  for (let i = 0; i < MENU_ITEMS.length; i++) {
+    const r = menuItemRect(i);
+    if (input.mouseX >= r.x && input.mouseX <= r.x + r.w && input.mouseY >= r.y - 15 && input.mouseY <= r.y - 15 + r.h) {
+      state.menuSel = i;
+      if (input.takeMousePressed()) { activateMenu(i); return; }
+    }
+  }
+  for (let i = 0; i < MENU_ITEMS.length; i++) {
+    if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
+  }
+  if (input.takeKey('enter')) activateMenu(state.menuSel);
+}
+
 // ---------------- staged shots ----------------
 
 function stageShot(name) {
   audio.enabled = false;
+  // one consistent staged run across every shot (Screenshot Director):
+  // score 128,450 · night 5 Steam Bridge · 6/18 recipes · 2,340 tips
+  const stageRun = () => {
+    state.score = 128450;
+    state.tips = 2340;
+    state.ownedRecipes = ['spring-onion', 'five-spice', 'star-anise', 'ginger-snap', 'soy-glaze', 'rice-wine'];
+    state.spiritsSlurped = 31;
+    state.bestChain = 10;
+    state.nightsSurvived = 4;
+  };
   if (name === 'play') {
     startNight(5);
     state.go(SCREENS.PLAYING);
-    state.score = 128450;
-    scoring.chain = 5;
-    scoring.multiplier = 3;
+    state.dashboard = true;
+    stageRun();
+    state.nightTime = 19; // DAWN IN 02:41
+    scoring.chain = 10;
+    scoring.multiplier = 8;
     scoring.chainT = 1.6;
-    // warm up the market first, then stage a frozen mid-frenzy moment:
-    // held spirit on the rope, a slung spirit mid-flight, crowd around.
-    player.x = 470; player.y = 440;
+    scoring.lastMilestone = 'SPIRIT PINBALL';
+    scoring.lastMilestoneAt = 5;
+    // warm up the market, then freeze a mid-frenzy moment in the band:
+    // chef whipping, Ramen holding two spirits, a third slung mid-flight.
+    player.x = 300; player.y = 320;
     for (let i = 0; i < 30; i++) updatePlaying(1 / 60, true);
-    const types = ['bao', 'serpent', 'wisp', 'phantom', 'chili', 'mochi', 'soda', 'teapot'];
-    types.forEach((t, i) => {
-      const s = new Spirit(t, 230 + i * 82, 300 + (i % 3) * 58, rng, 1.1);
-      s.bornT = 2;
-      spirits.push(s);
-    });
-    const held = new Spirit('wisp', 620, 330, rng, 1.1);
-    held.state = 'held';
-    held.bornT = 2;
-    spirits.push(held);
-    const slung = new Spirit('serpent', 760, 250, rng, 1.1);
+    noodleIdx = 2;
+    noodle.setDef(NOODLE_DEFS[2]); // Ramen holds two
+    const held1 = new Spirit('wisp', 470, 270, rng, 1.1);
+    const held2 = new Spirit('mochi', 520, 320, rng, 1.1);
+    held1.state = 'held'; held2.state = 'held';
+    held1.bornT = 2; held2.bornT = 2;
+    spirits.push(held1, held2);
+    noodle.mode = 'whipping';
+    noodle.whipT = 0.18;
+    noodle.held = [held1, held2];
+    noodle.tipX = 520; noodle.tipY = 320;
+    const slung = new Spirit('serpent', 720, 260, rng, 1.1);
     slung.state = 'slung';
-    slung.vx = 520; slung.vy = -140; slung.slungT = 0.8; slung.spin = 14;
+    slung.vx = 520; slung.vy = -120; slung.slungT = 0.8; slung.spin = 14;
     slung.bornT = 2;
     spirits.push(slung);
-    noodle.mode = 'held';
-    noodle.held = [held];
-    noodle.tipX = 620; noodle.tipY = 330;
-    broth.value = 72;
-    broth.splashT = 0.3;
-    broth.splashR = 120;
-    broth.splashDamage = 0; // visual ring only in the staged shot
-    // extra crowd on the left so the frame reads busy
-    ['bao', 'mochi', 'serpent', 'chili'].forEach((t, i) => {
-      const s = new Spirit(t, 150 + i * 62, 380 + (i % 2) * 66, rng, 1.1);
+    feel.floater(720, 218, '+2,400', '#FFC24A', 28);
+    const chili = new Spirit('chili', 950, 320, rng, 1.1);
+    chili.radius = 50; // 100px demon at the right edge
+    chili.bornT = 2;
+    spirits.push(chili);
+    ['bao', 'serpent', 'phantom', 'soda', 'teapot', 'wisp', 'soda'].forEach((t, i) => {
+      const s = new Spirit(t, 180 + i * 95, 400 + (i % 2) * 30, rng, 1.1);
       s.bornT = 2;
       spirits.push(s);
     });
-    waveSpawned = 14; waveTotal = nightTotalSpirits(5);
-    feel.callouts.push({ text: 'SPIRIT PINBALL x5', sub: 'they bounce, they fall', color: '#FFD166', size: 64, life: 1.15, maxLife: 1.15 });
-    for (let i = 0; i < 14; i++) particles.sparks(620, 330, 3, rng);
-    for (let i = 0; i < 8; i++) particles.sparks(760 - i * 14, 250 + i * 4, 2, rng, '#FFB35C');
-    particles.droplets(player.x, player.y, 18, rng);
+    const brute = new Spirit('brute', 940, 470, rng, 1.1);
+    brute.bornT = 2;
+    spirits.push(brute);
+    broth.value = 62;
+    waveSpawned = 16; waveTotal = nightTotalSpirits(5);
+    for (let i = 0; i < 14; i++) particles.sparks(520, 320, 3, rng);
+    for (let i = 0; i < 8; i++) particles.sparks(720 - i * 14, 260 + i * 4, 2, rng, '#FFB35C');
     for (let i = 0; i < 5; i++) updatePlaying(1 / 60, true);
-    state.score = 128450;
-    scoring.chain = 5;
-    scoring.multiplier = 3;
+    stageRun();
+    scoring.chain = 10;
+    scoring.multiplier = 8;
+    scoring.lastMilestone = 'SPIRIT PINBALL';
+    scoring.lastMilestoneAt = 5;
+    // exact dashboard vitals for the staged frame
+    broth.value = 62;
+    player.hp = 28; // HEARTS 76%
+    player.dashCd = 0.75; // STAMINA 40% after the freeze steps
+    waveTotal = 30; // SERVED 31/30
+    state.nightTime = 19;
+  } else if (name === 'title') {
+    state.menuSel = 1;
+    state.bestScore = 214880;
+    // seed the attract demo behind the title
+    spawnQueue = ['bao', 'serpent', 'wisp', 'mochi', 'serpent', 'bao'];
+    waveTotal = spawnQueue.length;
+    waveSpawned = 0;
+    spawnT = 0.4;
+    for (let i = 0; i < 50; i++) { autopilot(1 / 60); updatePlaying(1 / 60, true); }
+    state.go(SCREENS.TITLE);
   } else if (name === 'draft') {
-    state.night = 3;
-    state.score = 64200;
-    state.ownedRecipes = ['star-anise'];
+    state.night = 5;
+    stageRun();
     const wanted = ['chili-oil', 'golden-broth', 'sesame-armor'];
     state.draftChoices = wanted.map((id) => recipeById(id));
     state.go(SCREENS.DRAFT);
+  } else if (name === 'map') {
+    state.night = 5;
+    stageRun();
+    state.mapHunger = 68;
+    state.mapClock = '23:12';
+    state.go(SCREENS.MAP);
   } else if (name === 'boss') {
     startNight(5);
     state.go(SCREENS.PLAYING);
@@ -528,11 +666,9 @@ function stageShot(name) {
     for (let i = 0; i < 20; i++) updatePlaying(1 / 60, true);
     state.score = 96400;
   } else if (name === 'end') {
-    state.score = 128450;
-    state.nightsSurvived = 5;
-    state.bestChain = 17;
-    state.spiritsSlurped = 96;
-    state.ownedRecipes = ['chili-oil', 'golden-broth', 'spring-onion', 'star-anise'];
+    stageRun();
+    state.night = 5;
+    state.bestScore = 100000; // this run beats it → NEW RECORD badge
     state.lives = 0;
     state.go(SCREENS.GAMEOVER);
   }
@@ -550,6 +686,7 @@ function render() {
   market.drawStalls(ctx);
   market.drawGround(ctx, W, H);
   stains.draw(ctx);
+  market.drawProps(ctx, time);
   market.drawChefStall(ctx, 512, 548);
 
   camera.apply(ctx, feel.shakeX, feel.shakeY);
@@ -579,15 +716,24 @@ function render() {
 
   if (scoring.fever) drawFeverVignette(ctx, W, H, time);
 
+  // vignette 12% — under all text
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.12)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
   const inGame = [SCREENS.PLAYING, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
-  if (inGame) {
+  if (inGame && state.dashboard) {
+    drawDashboard(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W }, time);
+  } else if (inGame) {
     drawHud(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, W }, time);
   }
-  feel.drawCallouts(ctx, W, H);
+  if (!state.dashboard) feel.drawCallouts(ctx, W, H);
   feel.drawFlash(ctx, W, H);
 
-  // grain overlay
-  ctx.globalAlpha = 0.05;
+  // grain overlay 3%
+  ctx.globalAlpha = 0.03;
   ctx.fillStyle = '#FFF3E0';
   for (let i = 0; i < 90; i++) {
     const gx = (i * 265.3 + Math.floor(time * 8) * 37) % W;
@@ -603,9 +749,11 @@ function render() {
     case SCREENS.BOSS_INTRO: drawBossIntro(ctx, W, H, boss ? boss.id : 'wok', state.screenT); break;
     case SCREENS.DRAFT: {
       const hover = draftPickAt(state.draftChoices, W, H, input.mouseX, input.mouseY);
-      drawDraft(ctx, state.draftChoices, W, H, hover, time);
+      drawDraft(ctx, state, W, H, hover, time);
       break;
     }
+    case SCREENS.MAP: drawMap(ctx, W, H, state, time); break;
+    case SCREENS.INFO: drawInfo(ctx, W, H, state); break;
     case SCREENS.GAMEOVER: drawGameOver(ctx, W, H, state, time); break;
     case SCREENS.VICTORY: drawVictory(ctx, W, H, state, time); break;
   }
@@ -641,9 +789,10 @@ function step(dt) {
 
   switch (state.screen) {
     case SCREENS.TITLE: {
+      if (!SHOT) menuInput();
+      if (state.screen !== SCREENS.TITLE) break;
       if (!spirits.length && !spawnQueue.length) {
         // seed the attract demo
-        const nd = nightDef(2);
         spawnQueue = ['bao', 'serpent', 'wisp', 'mochi', 'serpent', 'bao'];
         waveTotal = spawnQueue.length;
         waveSpawned = 0;
@@ -651,17 +800,16 @@ function step(dt) {
       }
       autopilot(sdt);
       updatePlaying(sdt, true);
-      if (input.takeKey('enter')) {
-        audio.ensure();
-        state.resetRun();
-        scoring.reset();
-        stains.clear();
-        startNight(1);
-      }
-      if (input.takeKey('h')) state.go(SCREENS.HOWTO);
       break;
     }
     case SCREENS.HOWTO:
+      if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
+      break;
+    case SCREENS.MAP:
+      if (input.takeKey('m') || input.takeKey('escape')) state.go(state.runActive ? SCREENS.PLAYING : SCREENS.TITLE);
+      if (input.takeKey('enter') && !state.runActive) startRun();
+      break;
+    case SCREENS.INFO:
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
     case SCREENS.NIGHT_INTRO:
@@ -671,6 +819,9 @@ function step(dt) {
       if (state.screenT > 2.4 || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       break;
     case SCREENS.PLAYING:
+      if (input.takeKey('tab')) state.dashboard = !state.dashboard;
+      if (input.takeKey('m')) { state.go(SCREENS.MAP); break; }
+      if (input.takeKey('escape')) { state.go(SCREENS.TITLE); break; }
       updatePlaying(sdt, !!SHOT);
       break;
     case SCREENS.DRAFT: {
@@ -681,7 +832,11 @@ function step(dt) {
         if (p >= 0) pick = p;
       }
       if (pick >= 0 && state.draftChoices[pick]) {
-        state.applyRecipe(state.draftChoices[pick]);
+        const choice = state.draftChoices[pick];
+        const cheapest = Math.min(...state.draftChoices.map((c) => c.cost));
+        if (state.tips >= choice.cost) state.tips -= choice.cost;
+        else if (choice.cost !== cheapest) break; // can't afford it
+        state.applyRecipe(choice);
         audio.fanfare();
         startNight(state.night + 1);
       }

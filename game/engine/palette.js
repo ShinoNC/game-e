@@ -3,10 +3,15 @@
 // Every colour the game draws comes from here so the scene stays coherent.
 
 export const PALETTE = {
+  skyTop: '#020410',
+  skyBot: '#0E1130',
   night: '#1B1B3A',
   night2: '#2A2A55',
   nightDeep: '#12122A',
-  lantern: '#FF9E4A',
+  panel: 'rgba(8,6,18,0.95)',
+  amber: '#FFB347',
+  jade: '#57E6C4',
+  lantern: '#FFB347',
   lanternHot: '#FFD166',
   lanternDeep: '#E07B2A',
   spirit: '#57E6C4',

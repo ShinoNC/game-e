@@ -27,12 +27,26 @@ export class Market {
       g.addColorStop(0.55, '#5A2436');
       g.addColorStop(1, '#2A2A55');
     } else {
-      g.addColorStop(0, '#12122A');
-      g.addColorStop(0.5, '#1B1B3A');
-      g.addColorStop(1, '#2A2A55');
+      g.addColorStop(0, PALETTE.skyTop);
+      g.addColorStop(0.55, '#0A0D26');
+      g.addColorStop(1, PALETTE.skyBot);
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    // three god rays slanting through the market haze
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [rx, rw, ra] of [[300, 90, 0.05], [560, 130, 0.04], [820, 80, 0.05]]) {
+      ctx.fillStyle = `rgba(255,179,71,${ra})`;
+      ctx.beginPath();
+      ctx.moveTo(rx, 0);
+      ctx.lineTo(rx + rw, 0);
+      ctx.lineTo(rx + rw + 190, 300);
+      ctx.lineTo(rx + 190, 300);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
     // moon
     ctx.fillStyle = '#FFF3E0';
     ctx.beginPath();
@@ -154,6 +168,79 @@ export class Market {
       ctx.ellipse(s.x + s.w / 2, top + 40, s.w * 0.7, 26, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // Focal props: the SOUP CAULDRON (centre-right) and the LANTERN BRAZIER
+  // (left) that lights the arena. Steam and flame animate with `time`.
+  drawProps(ctx, time) {
+    // --- soup cauldron at (800, 415)
+    const cx = 800, cy = 415;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(cx - 44, cy + 40); ctx.lineTo(cx + 44, cy + 40);
+    ctx.lineTo(cx + 44 + 90, cy + 40 + 22); ctx.lineTo(cx - 44 + 90, cy + 40 + 22);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2E1D14';
+    ctx.fillRect(cx - 40, cy + 26, 10, 18);
+    ctx.fillRect(cx + 30, cy + 26, 10, 18);
+    ctx.fillStyle = '#3E281C';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 8, 52, 34, 0, 0, Math.PI);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.fillStyle = PALETTE.broth;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - 6, 50, 13, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = PALETTE.brothLight;
+    ctx.beginPath();
+    ctx.ellipse(cx - 12, cy - 8, 20, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // steam wisps
+    ctx.strokeStyle = 'rgba(255,243,224,0.5)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const sx = cx - 24 + i * 24;
+      const sway = Math.sin(time * 1.6 + i * 1.9) * 6;
+      ctx.beginPath();
+      ctx.moveTo(sx, cy - 16);
+      ctx.quadraticCurveTo(sx + sway, cy - 40, sx - sway, cy - 62);
+      ctx.stroke();
+    }
+    // --- lantern brazier at (110, 430)
+    const bx = 110, by = 430;
+    const glow = ctx.createRadialGradient(bx, by - 10, 6, bx, by - 10, 130);
+    glow.addColorStop(0, 'rgba(255,179,71,0.4)');
+    glow.addColorStop(1, 'rgba(255,179,71,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(bx - 130, by - 140, 260, 260);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(bx - 26, by + 34); ctx.lineTo(bx + 26, by + 34);
+    ctx.lineTo(bx + 26 + 70, by + 34 + 18); ctx.lineTo(bx - 26 + 70, by + 34 + 18);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2E1D14';
+    ctx.fillRect(bx - 4, by, 8, 36);
+    ctx.fillStyle = '#3E281C';
+    ctx.beginPath();
+    ctx.ellipse(bx, by, 30, 12, 0, 0, Math.PI);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 4; ctx.stroke();
+    // flame
+    const fl = Math.sin(time * 11) * 3;
+    ctx.fillStyle = '#FF7A3C';
+    ctx.beginPath();
+    ctx.moveTo(bx - 13, by - 2);
+    ctx.quadraticCurveTo(bx - 6 + fl, by - 30, bx + fl, by - 44);
+    ctx.quadraticCurveTo(bx + 7 + fl, by - 28, bx + 13, by - 2);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = PALETTE.lanternHot;
+    ctx.beginPath();
+    ctx.moveTo(bx - 7, by - 2);
+    ctx.quadraticCurveTo(bx + fl * 0.6, by - 20, bx + fl * 0.6, by - 28);
+    ctx.quadraticCurveTo(bx + 6, by - 16, bx + 7, by - 2);
+    ctx.closePath(); ctx.fill();
   }
 
   drawChefStall(ctx, x, y) {

@@ -160,12 +160,21 @@ export class Spirit {
     ctx.save();
     ctx.translate(x, y);
     if (this.state === 'slung') ctx.rotate(time * this.spin);
+    // hard shadow: parallelogram skewed 30°, 1.8× height
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.8, r * 1.05);
+    ctx.lineTo(r * 0.8, r * 1.05);
+    ctx.lineTo(r * 0.8 + r * 2.6, r * 1.05 + r * 0.55);
+    ctx.lineTo(-r * 0.8 + r * 2.6, r * 1.05 + r * 0.55);
+    ctx.closePath();
+    ctx.fill();
     // glow
     ctx.fillStyle = 'rgba(87,230,196,0.16)';
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
     ctx.fill();
-    // ghost tail
+    // ghost tail, black 4px outline
     ctx.fillStyle = c;
     ctx.beginPath();
     ctx.arc(0, -r * 0.15, r, Math.PI, 0);
@@ -177,6 +186,10 @@ export class Spirit {
     ctx.lineTo(-r, r * 0.55);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
     // type marks
     ctx.fillStyle = 'rgba(20,20,43,0.85)';
     if (this.type === 'teapot') {
@@ -200,13 +213,24 @@ export class Spirit {
       ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 1.35); ctx.lineTo(r * 0.4, r * 0.2); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(r * 0.5, -r * 1.35); ctx.lineTo(-r * 0.4, r * 0.2); ctx.stroke();
     }
-    // face
-    ctx.fillStyle = '#14142B';
+    // face — glow eyes at least 18px across (glow disc + bright core)
     const look = this.state === 'held' ? 0 : 2;
-    ctx.beginPath();
-    ctx.arc(-r * 0.34 + look, -r * 0.18, r * 0.11, 0, Math.PI * 2);
-    ctx.arc(r * 0.34 + look, -r * 0.18, r * 0.11, 0, Math.PI * 2);
-    ctx.fill();
+    const eyeR = Math.max(9, r * 0.34);
+    for (const ex of [-r * 0.34 + look, r * 0.34 + look]) {
+      ctx.fillStyle = 'rgba(87,230,196,0.55)';
+      ctx.beginPath();
+      ctx.arc(ex, -r * 0.18, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#EFFFF8';
+      ctx.beginPath();
+      ctx.arc(ex, -r * 0.18, eyeR * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#14142B';
+      ctx.beginPath();
+      ctx.arc(ex, -r * 0.18, eyeR * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#14142B';
     ctx.beginPath();
     ctx.ellipse(look, r * 0.22, r * 0.2, r * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();

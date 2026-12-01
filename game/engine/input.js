@@ -23,7 +23,7 @@ export class Input {
       const k = e.key.toLowerCase();
       if (!this.keys.has(k)) this.pressedKeys.add(k);
       this.keys.add(k);
-      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'tab'].includes(k)) e.preventDefault();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.toLowerCase()));
     c.addEventListener('mousemove', (e) => {

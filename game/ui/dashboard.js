@@ -1,0 +1,170 @@
+// ui/dashboard.js — the Screenshot Director dashboard HUD: four live
+// panels (VITALS / OBJECTIVES / SYSTEM / THREATS), a drama chip for the
+// latest chain milestone, a warning pill, supplies and a controls bar.
+// Toggled with TAB in game; the staged gameplay screenshot uses it.
+
+import { PALETTE } from '../engine/palette.js';
+import { outlinedText, labelText, drawVectorNumber, formatScore, panelChrome, barMeter } from '../engine/text.js';
+import { drawLanternLife } from './hud.js';
+import { NOODLE_DEFS } from '../content/noodles-def.js';
+import { nightDef } from '../content/nights.js';
+
+const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
+
+function compass(dx, dy) {
+  const a = Math.atan2(dy, dx);
+  return COMPASS[Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8];
+}
+
+function nearest(spirits, chef, type) {
+  let best = null, bd = 1e9;
+  for (const s of spirits) {
+    if (s.type !== type || s.hp <= 0) continue;
+    const d = Math.hypot(s.x - chef.x, s.y - chef.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best ? { s: best, m: Math.max(1, Math.round(bd / 22)), dir: compass(best.x - chef.x, best.y - chef.y) } : null;
+}
+
+function row(ctx, x, y, label, value, frac, color) {
+  labelText(ctx, label, x, y, 15, PALETTE.cream, 'left');
+  labelText(ctx, value, x + 212, y, 15, color, 'right');
+  if (frac !== null) barMeter(ctx, x, y + 4, 212, 6, frac, color);
+}
+
+export function drawDashboard(ctx, view, time) {
+  const { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W } = view;
+  const nd = nightDef(state.night);
+
+  // top strip: night · dawn countdown · score · lantern lives corner
+  ctx.fillStyle = 'rgba(8,6,18,0.92)';
+  ctx.fillRect(0, 0, W, 44);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(0, 44, W, 2);
+  outlinedText(ctx, `NIGHT ${state.night} · ${nd.name}`, 16, 32, 26, PALETTE.cream, 'left');
+  labelText(ctx, `DAWN IN ${state.dawnIn()}`, 430, 30, 18, PALETTE.jade, 'left');
+  labelText(ctx, 'SCORE', 640, 18, 13, PALETTE.amber, 'center');
+  drawVectorNumber(ctx, formatScore(state.score), 640, 40, 26, PALETTE.cream, 'center');
+  for (let i = 0; i < 3; i++) drawLanternLife(ctx, 912 + i * 36, 22, i < state.lives);
+  labelText(ctx, 'LANTERNS', 954, 42, 11, PALETTE.cream, 'center');
+
+  const alive = spirits.filter((s) => s.hp > 0);
+  const stamina = player.dashCd > 0 ? Math.max(0, 1 - player.dashCd / 1.1) : 1;
+  const lasso = noodle.mode === 'idle' ? 1 : noodle.mode === 'flying' ? 0.6 : 0.92;
+  const served = state.spiritsSlurped;
+  const hearts = ((state.lives - 1) * 100 + player.hp) / 300;
+  const goals = [state.nightsSurvived >= 1, state.bestChain >= 10, (state.bossesBeaten || 0) >= 1, state.night >= 7].filter(Boolean).length;
+  const chili = nearest(alive, player, 'chili');
+  const brute = nearest(alive, player, 'brute');
+  const anger = Math.min(100, scoring.chain * 8 + alive.length * 4 + (boss ? 25 : 0));
+
+  const panels = [
+    { x: 16, title: 'VITALS', accent: PALETTE.jade, rows: [
+      ['HEARTS', `${Math.round(hearts * 100)}%`, hearts, PALETTE.vermillion],
+      ['BROTH', `${Math.round(broth.value)}%`, broth.value / 100, PALETTE.broth],
+      ['STAMINA', `${Math.round(stamina * 100)}%`, stamina, PALETTE.jade],
+      ['LASSO', `${Math.round(lasso * 100)}%`, lasso, PALETTE.amber],
+    ] },
+    { x: 272, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
+      ['GOALS', `${goals}/4`, null, PALETTE.amber],
+      ['SERVED', `${served}/${waveTotal}`, waveTotal ? served / waveTotal : 0, PALETTE.amber],
+      ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
+      ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
+    ] },
+    { x: 528, title: 'SYSTEM', accent: PALETTE.jade, rows: [
+      ['MULT', `×${scoring.multiplier}`, null, PALETTE.vermillion],
+      ['FEVER', `${Math.round(scoring.feverFrac * 100)}%`, scoring.feverFrac, PALETTE.feverRed],
+      ['TIPS', formatScore(state.tips), null, PALETTE.amber],
+      ['RECIPES', `${state.ownedRecipes.length}/18`, null, PALETTE.amber],
+    ] },
+    { x: 784, title: 'THREATS', accent: PALETTE.vermillion, rows: [
+      ['SPIRITS', String(alive.length), null, PALETTE.cream],
+      ['CHILI', chili ? `${chili.m}m ${chili.dir}` : '—', null, PALETTE.feverRed],
+      ['BRUTE', brute ? `${brute.m}m ${brute.dir}` : '—', null, PALETTE.feverRed],
+      ['ANGER', `${anger}%`, anger / 100, PALETTE.vermillion],
+    ] },
+  ];
+  for (const p of panels) {
+    panelChrome(ctx, p.x, 48, 240, 66, p.accent, p.title);
+    // 2×2 grid: label + value on one line, thin meter under the value
+    p.rows.forEach(([label, value, frac, color], i) => {
+      const col = i % 2, rowI = Math.floor(i / 2);
+      const rx = p.x + 12 + col * 112, ry = 92 + rowI * 16;
+      labelText(ctx, label, rx, ry, 12, 'rgba(255,243,224,0.75)', 'left');
+      labelText(ctx, value, rx + 104, ry, 15, color, 'right');
+      if (frac !== null) barMeter(ctx, rx + 56, ry + 3, 48, 4, frac, color);
+    });
+  }
+
+  // drama chip: latest chain milestone (y118–158)
+  if (scoring.lastMilestone) {
+    const text = `${scoring.lastMilestone} ×${scoring.lastMilestoneAt}!`;
+    ctx.font = '44px BebasNeue, sans-serif';
+    const tw = ctx.measureText(text).width + 44;
+    const cx = (W - tw) / 2;
+    panelChrome(ctx, cx, 118, tw, 40, PALETTE.amber);
+    outlinedText(ctx, text, W / 2, 152, 44, PALETTE.amber, 'center');
+  }
+
+  // warning pill (y162–186)
+  const warn = boss && boss.alive ? `⚠ ${boss.def.name} — ${boss.phaseDef.name}`
+    : chili && chili.m <= 12 ? '⚠ CHILI DEMON INBOUND'
+    : alive.length >= 7 ? '⚠ THE MARKET IS SWARMING' : null;
+  if (warn) {
+    ctx.font = '700 24px Baloo2, sans-serif';
+    const tw = ctx.measureText(warn).width + 36;
+    const cx = (W - tw) / 2;
+    ctx.fillStyle = PALETTE.vermillion;
+    ctx.beginPath();
+    ctx.roundRect(cx, 162, tw, 24, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    labelText(ctx, warn, W / 2, 182, 20, PALETTE.cream, 'center');
+  }
+
+  // stall light chip by the brazier
+  panelChrome(ctx, 16, 200, 196, 30, PALETTE.jade);
+  labelText(ctx, 'STALL LIGHT 100%', 28, 222, 16, PALETTE.jade, 'left');
+
+  // SUPPLIES (16,460,992,72) + noodle slots
+  panelChrome(ctx, 16, 460, 992, 72, PALETTE.amber, 'SUPPLIES');
+  NOODLE_DEFS.forEach((n, i) => {
+    const x = 28 + i * 150, y = 494;
+    const active = i === noodleIdx;
+    ctx.fillStyle = active ? PALETTE.amber : 'rgba(255,243,224,0.08)';
+    ctx.fillRect(x, y, 140, 30);
+    ctx.strokeStyle = active ? PALETTE.cream : '#000000';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, 140, 30);
+    labelText(ctx, `${i + 1} ${n.name}`, x + 70, y + 21, 16, active ? '#14142B' : PALETTE.cream, 'center');
+  });
+  labelText(ctx, 'BROTH', 660, 504, 15, PALETTE.cream, 'left');
+  barMeter(ctx, 720, 492, 180, 12, broth.value / 100, PALETTE.broth);
+  labelText(ctx, 'FEVER', 660, 524, 15, PALETTE.cream, 'left');
+  barMeter(ctx, 720, 512, 180, 12, scoring.feverFrac, PALETTE.feverRed);
+  labelText(ctx, `TIPS ${formatScore(state.tips)}`, 992, 504, 16, PALETTE.amber, 'right');
+  labelText(ctx, `RECIPES ${state.ownedRecipes.length}/18`, 992, 524, 16, PALETTE.cream, 'right');
+
+  // controls bar (0,552,1024,80)
+  ctx.fillStyle = 'rgba(8,6,18,0.95)';
+  ctx.fillRect(0, 552, W, 88);
+  ctx.fillStyle = PALETTE.amber;
+  ctx.fillRect(0, 552, W, 2);
+  const keys = [
+    ['WASD', 'MOVE'], ['CLICK', 'THROW'], ['CLICK', 'WHIP'], ['HOLD+REL', 'SLING'],
+    ['R-CLICK', 'REEL'], ['1–4', 'NOODLE'], ['SPACE', 'SPLASH'], ['SHIFT', 'DASH'],
+  ];
+  keys.forEach(([k, v], i) => {
+    const x = 24 + i * 124;
+    ctx.fillStyle = 'rgba(255,243,224,0.1)';
+    ctx.fillRect(x, 566, 108, 26);
+    ctx.strokeStyle = PALETTE.amber;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, 566, 108, 26);
+    labelText(ctx, k, x + 54, 585, 15, PALETTE.cream, 'center');
+    labelText(ctx, v, x + 54, 610, 13, PALETTE.jade, 'center');
+  });
+  labelText(ctx, 'TAB — dashboard · M — map · ESC — title', W / 2, 632, 14, 'rgba(255,243,224,0.7)', 'center');
+}
