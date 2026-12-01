@@ -1,0 +1,113 @@
+// engine/audio.js — 100% synthesized WebAudio: generative pentatonic pluck
+// music (electronic guzheng feel) + throw/whip/sling/slap/combo sfx.
+// No audio files, no network. Starts on first user gesture; silent in shots.
+
+const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const BASE = 220; // A3
+
+export class MusicEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.musicGain = null;
+    this.sfxGain = null;
+    this.step = 0;
+    this.nextNoteAt = 0;
+    this.intensity = 0.4;
+    this.fever = false;
+    this.enabled = true;
+  }
+
+  ensure() {
+    if (this.ctx || !this.enabled) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.5;
+      this.master.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.34;
+      this.musicGain.connect(this.master);
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = 0.8;
+      this.sfxGain.connect(this.master);
+      this.nextNoteAt = this.ctx.currentTime + 0.1;
+    } catch { this.ctx = null; }
+  }
+
+  _pluck(freq, at, dur, gain, dest) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(gain, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g); g.connect(dest);
+    osc.start(at); osc.stop(at + dur + 0.02);
+  }
+
+  _noise(at, dur, gain, freq, q = 1) {
+    const ctx = this.ctx;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(gain, at);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    src.connect(f); f.connect(g); g.connect(this.sfxGain);
+    src.start(at);
+  }
+
+  update(rng) {
+    if (!this.ctx) return;
+    const spb = this.fever ? 0.21 : 0.27;
+    while (this.nextNoteAt < this.ctx.currentTime + 0.18) {
+      const at = this.nextNoteAt;
+      const step = this.step++;
+      // bass pluck every 4 steps, melody sparse pentatonic walk
+      if (step % 4 === 0) this._pluck(BASE / 2, at, 0.5, 0.20, this.musicGain);
+      if (rng.next() < 0.55 + this.intensity * 0.3) {
+        const idx = Math.min(PENTA.length - 1, Math.max(0, 4 + Math.round(Math.sin(step * 0.35) * 3) + rng.int(-1, 1)));
+        const freq = BASE * Math.pow(2, PENTA[idx] / 12);
+        this._pluck(freq, at, 0.42, 0.16, this.musicGain);
+      }
+      if (this.fever && step % 2 === 0) this._pluck(BASE * 2, at, 0.2, 0.07, this.musicGain);
+      this.nextNoteAt += spb;
+    }
+  }
+
+  throwNoodle() { if (this.ctx) this._noise(this.ctx.currentTime, 0.14, 0.25, 900, 2); }
+  snag() { if (this.ctx) { const t = this.ctx.currentTime; this._pluck(660, t, 0.18, 0.3, this.sfxGain); this._pluck(990, t + 0.05, 0.22, 0.22, this.sfxGain); } }
+  whip() { if (this.ctx) this._noise(this.ctx.currentTime, 0.2, 0.4, 1600, 1.2); }
+  sling() { if (this.ctx) { const t = this.ctx.currentTime; this._noise(t, 0.24, 0.35, 700, 1); this._pluck(440, t, 0.3, 0.2, this.sfxGain); } }
+  slap() { if (this.ctx) this._noise(this.ctx.currentTime, 0.1, 0.5, 420, 0.8); }
+  splash() { if (this.ctx) this._noise(this.ctx.currentTime, 0.4, 0.4, 520, 0.6); }
+  dash() { if (this.ctx) this._noise(this.ctx.currentTime, 0.16, 0.22, 2400, 1.4); }
+  combo(chain) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const base = 523 * Math.pow(2, Math.min(chain, 12) / 12);
+    this._pluck(base, t, 0.25, 0.3, this.sfxGain);
+    this._pluck(base * 1.5, t + 0.06, 0.3, 0.24, this.sfxGain);
+  }
+  hurt() { if (this.ctx) { const t = this.ctx.currentTime; this._pluck(160, t, 0.35, 0.45, this.sfxGain); this._noise(t, 0.2, 0.3, 300, 0.7); } }
+  bossHit() { if (this.ctx) this._noise(this.ctx.currentTime, 0.12, 0.45, 260, 0.9); }
+  fanfare() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [0, 4, 7, 12, 16].forEach((s, i) => this._pluck(330 * Math.pow(2, s / 12), t + i * 0.11, 0.5, 0.3, this.sfxGain));
+  }
+  gameOver() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [12, 7, 4, 0].forEach((s, i) => this._pluck(220 * Math.pow(2, s / 12), t + i * 0.16, 0.6, 0.3, this.sfxGain));
+  }
+}

@@ -1,0 +1,80 @@
+// engine/text.js — arcade text helpers: outlined labels, hand-drawn vector
+// score numerals, and the WCAG contrast guard used by the HUD audit.
+
+export function outlinedText(ctx, text, x, y, size, fill, align = 'center', lineWidth = 0) {
+  ctx.font = `700 ${size}px SlurpSans, sans-serif`;
+  ctx.textAlign = align;
+  ctx.lineWidth = lineWidth || Math.max(3, size / 7);
+  ctx.strokeStyle = 'rgba(20,20,43,0.92)';
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+export function labelText(ctx, text, x, y, size, fill, align = 'left') {
+  ctx.font = `700 ${size}px SlurpSans, sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = fill;
+  ctx.fillText(text, x, y);
+}
+
+// Hand-drawn vector numerals (seven-segment style strokes) for the score,
+// so digits read as arcade cabinet lettering, not a system font.
+const SEG = {
+  '0': [1, 1, 1, 1, 1, 1, 0], '1': [0, 1, 1, 0, 0, 0, 0], '2': [1, 1, 0, 1, 1, 0, 1],
+  '3': [1, 1, 1, 1, 0, 0, 1], '4': [0, 1, 1, 0, 0, 1, 1], '5': [1, 0, 1, 1, 0, 1, 1],
+  '6': [1, 0, 1, 1, 1, 1, 1], '7': [1, 1, 1, 0, 0, 0, 0], '8': [1, 1, 1, 1, 1, 1, 1],
+  '9': [1, 1, 1, 1, 0, 1, 1], ',': [0, 0, 0, 0, 0, 0, 0],
+};
+
+export function drawVectorNumber(ctx, value, x, y, h, color, align = 'right') {
+  const s = String(value);
+  const w = h * 0.58;
+  const gap = h * 0.14;
+  const totalW = s.length * w + (s.length - 1) * gap;
+  let cx = align === 'right' ? x - totalW : align === 'center' ? x - totalW / 2 : x;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(2.5, h * 0.11);
+  ctx.lineCap = 'round';
+  const t = h * 0.06;
+  for (const ch of s) {
+    if (ch === ',') {
+      ctx.beginPath();
+      ctx.moveTo(cx + w * 0.6, y - t);
+      ctx.lineTo(cx + w * 0.35, y + h * 0.08);
+      ctx.stroke();
+    } else {
+      const seg = SEG[ch] || SEG['0'];
+      const pts = [
+        [cx + t, y - h, cx + w - t, y - h],            // top
+        [cx + w, y - h + t, cx + w, y - h / 2 - t],    // upper right
+        [cx + w, y - h / 2 + t, cx + w, y - t],        // lower right
+        [cx + t, y, cx + w - t, y],                    // bottom
+        [cx, y - h / 2 + t, cx, y - t],                // lower left
+        [cx, y - h + t, cx, y - h / 2 - t],            // upper left
+        [cx + t, y - h / 2, cx + w - t, y - h / 2],    // middle
+      ];
+      ctx.beginPath();
+      seg.forEach((on, i) => { if (on) { ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i][2], pts[i][3]); } });
+      ctx.stroke();
+    }
+    cx += w + gap;
+  }
+  return totalW;
+}
+
+export function formatScore(n) {
+  return String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+// WCAG relative luminance + contrast ratio, for the HUD readability audit.
+export function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+  return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+}
+
+export function contrastRatio(a, b) {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}

@@ -1,0 +1,229 @@
+// core/noodles.js — the living noodle lasso. A Verlet rope of segments
+// thrown from the chef's hand: it snags the first spirit it touches, whips
+// the held spirit through the crowd, slings it as a pinball, or reels a
+// heavy spirit in. This is the whole game in one class.
+
+import { clamp, dist } from '../engine/rng.js';
+
+export class NoodleLasso {
+  constructor(def) {
+    this.def = def;
+    this.mode = 'idle'; // idle | flying | held | whipping | returning
+    this.points = [];
+    this.prev = [];
+    this.held = []; // spirits caught on the rope (1, or 2 for ramen)
+    this.tipX = 0;
+    this.tipY = 0;
+    this.tipVX = 0;
+    this.tipVY = 0;
+    this.flyT = 0;
+    this.whipT = 0;
+    this.whipAngle = 0;
+    this.whipDir = 1;
+    this.charge = 0;
+    this.resetRope(0, 0);
+  }
+
+  setDef(def) { this.def = def; }
+
+  resetRope(x, y) {
+    const n = this.def.segments;
+    this.points = [];
+    this.prev = [];
+    for (let i = 0; i <= n; i++) {
+      this.points.push({ x: x + i * 4, y: y + i * 2 });
+      this.prev.push({ x: x + i * 4, y: y + i * 2 });
+    }
+  }
+
+  get busy() { return this.mode !== 'idle'; }
+  get holding() { return this.held.length > 0; }
+
+  throwAt(handX, handY, tx, ty, mods) {
+    if (this.mode !== 'idle') return false;
+    const d = dist(handX, handY, tx, ty) || 1;
+    const reach = this.def.reach * mods.reach;
+    const scale = Math.min(1, reach / d);
+    const gx = handX + (tx - handX) * scale;
+    const gy = handY + (ty - handY) * scale;
+    this.resetRope(handX, handY);
+    this.tipX = handX;
+    this.tipY = handY;
+    this.tipVX = ((gx - handX) / d) * this.def.throwSpeed;
+    this.tipVY = ((gy - handY) / d) * this.def.throwSpeed;
+    this.goalX = gx;
+    this.goalY = gy;
+    this.flyT = 0;
+    this.mode = 'flying';
+    return true;
+  }
+
+  startWhip(chefX, chefY) {
+    if (!this.holding || this.mode === 'whipping') return false;
+    this.mode = 'whipping';
+    this.whipT = 0.38;
+    const h = this.held[0];
+    this.whipAngle = Math.atan2(h.y - chefY, h.x - chefX);
+    this.whipDir = h.x >= chefX ? 1 : -1;
+    return true;
+  }
+
+  sling(chefX, chefY, tx, ty, mods) {
+    if (!this.holding) return [];
+    const d = dist(chefX, chefY, tx, ty) || 1;
+    const speed = 780 * mods.slingSpeed;
+    const out = [];
+    for (const s of this.held) {
+      s.state = 'slung';
+      s.vx = ((tx - chefX) / d) * speed;
+      s.vy = ((ty - chefY) / d) * speed;
+      s.slungT = 1.1;
+      s.spin = 14;
+      out.push(s);
+    }
+    this.held = [];
+    this.mode = 'returning';
+    return out;
+  }
+
+  release() {
+    for (const s of this.held) { s.state = 'free'; s.heldBy = null; }
+    this.held = [];
+    this.mode = 'returning';
+  }
+
+  update(dt, handX, handY, chefX, chefY, spirits, mods, events) {
+    const def = this.def;
+    // --- tip motion by mode
+    if (this.mode === 'flying') {
+      this.flyT += dt;
+      this.tipX += this.tipVX * dt;
+      this.tipY += this.tipVY * dt;
+      const reached = dist(this.tipX, this.tipY, this.goalX, this.goalY) < 26 || this.flyT > 0.42;
+      // snag check: first free spirit near the tip
+      const maxHeld = def.special === 'double' ? 2 : 1;
+      for (const s of spirits) {
+        if (s.state !== 'free' || s.hp <= 0) continue;
+        if (dist(this.tipX, this.tipY, s.x, s.y) < def.catchRadius * mods.catchRadius + s.radius * 0.6) {
+          s.state = 'held';
+          s.heldBy = this;
+          this.held.push(s);
+          events.onSnag?.(s);
+          if (this.held.length >= maxHeld) break;
+        }
+      }
+      if (this.holding) this.mode = 'held';
+      else if (reached) this.mode = 'returning';
+    } else if (this.mode === 'returning') {
+      const d = dist(this.tipX, this.tipY, handX, handY);
+      if (d < 22) { this.mode = 'idle'; this.resetRope(handX, handY); }
+      else {
+        const sp = 1500;
+        this.tipX += ((handX - this.tipX) / d) * sp * dt;
+        this.tipY += ((handY - this.tipY) / d) * sp * dt;
+      }
+    } else if (this.mode === 'held') {
+      const h = this.held[0];
+      if (h) { this.tipX = h.x; this.tipY = h.y; }
+      else this.mode = 'returning';
+    } else if (this.mode === 'whipping') {
+      this.whipT -= dt;
+      this.whipAngle += this.whipDir * 19 * dt;
+      const r = 128;
+      this.tipX = chefX + Math.cos(this.whipAngle) * r;
+      this.tipY = chefY + Math.sin(this.whipAngle) * r;
+      for (const s of this.held) {
+        s.x = this.tipX; s.y = this.tipY;
+        s.vx = Math.cos(this.whipAngle + Math.PI / 2) * this.whipDir * 700;
+        s.vy = Math.sin(this.whipAngle + Math.PI / 2) * this.whipDir * 700;
+      }
+      // whip strikes every free spirit the held one sweeps through
+      for (const s of spirits) {
+        if (s.state !== 'free' || s.hp <= 0 || s.whipHitT > 0) continue;
+        if (dist(this.tipX, this.tipY, s.x, s.y) < s.radius + 34) {
+          s.whipHitT = 0.35;
+          events.onWhipHit?.(s, this.held[0]);
+        }
+      }
+      if (this.whipT <= 0) this.mode = this.holding ? 'held' : 'returning';
+    }
+
+    // held spirits ride the tip (second ramen catch trails behind)
+    this.held.forEach((s, i) => {
+      if (this.mode !== 'whipping') {
+        s.x = this.tipX - i * 30;
+        s.y = this.tipY + i * 18;
+      }
+      s.vx = 0; s.vy = 0;
+    });
+
+    // --- verlet rope follow
+    const pts = this.points;
+    const n = pts.length - 1;
+    const segLen = 16;
+    pts[0].x = handX; pts[0].y = handY;
+    pts[n].x = this.tipX; pts[n].y = this.tipY;
+    for (let i = 1; i < n; i++) {
+      const p = pts[i], pr = this.prev[i];
+      const vx = (p.x - pr.x) * 0.92;
+      const vy = (p.y - pr.y) * 0.92;
+      pr.x = p.x; pr.y = p.y;
+      p.x += vx;
+      p.y += vy + 240 * dt * dt * 60;
+    }
+    for (let iter = 0; iter < 3; iter++) {
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[i + 1];
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const diff = (d - segLen) / d;
+        if (i === 0) { b.x -= dx * diff; b.y -= dy * diff; }
+        else if (i === n - 1) { a.x += dx * diff; a.y += dy * diff; }
+        else { a.x += dx * diff * 0.5; a.y += dy * diff * 0.5; b.x -= dx * diff * 0.5; b.y -= dy * diff * 0.5; }
+      }
+      pts[0].x = handX; pts[0].y = handY;
+      pts[n].x = this.tipX; pts[n].y = this.tipY;
+    }
+  }
+
+  draw(ctx, fever, time) {
+    if (this.mode === 'idle') {
+      // coiled noodle in hand
+      ctx.strokeStyle = this.def.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(this.points[0].x + 6, this.points[0].y + 4, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      return;
+    }
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // glow underlay
+    ctx.strokeStyle = fever ? 'rgba(255,90,60,0.55)' : 'rgba(255,209,102,0.35)';
+    ctx.lineWidth = this.def.thickness + 7;
+    ctx.beginPath();
+    ctx.moveTo(this.points[0].x, this.points[0].y);
+    for (let i = 1; i < this.points.length; i++) {
+      const p = this.points[i], q = this.points[i - 1];
+      ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
+    }
+    ctx.stroke();
+    // noodle body
+    ctx.strokeStyle = this.def.color;
+    ctx.lineWidth = this.def.thickness;
+    ctx.beginPath();
+    ctx.moveTo(this.points[0].x, this.points[0].y);
+    for (let i = 1; i < this.points.length; i++) {
+      const p = this.points[i], q = this.points[i - 1];
+      ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
+    }
+    ctx.stroke();
+    // tip knot
+    ctx.fillStyle = this.def.glow;
+    ctx.beginPath();
+    ctx.arc(this.tipX, this.tipY, this.def.thickness * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
