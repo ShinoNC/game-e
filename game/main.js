@@ -581,6 +581,9 @@ function menuInput() {
       if (input.takeMousePressed()) { activateMenu(i); return; }
     }
   }
+  // A click that landed outside every item must not stay latched and fire
+  // later when the cursor drifts onto an item.
+  input.takeMousePressed();
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
   }
@@ -845,24 +848,34 @@ function step(dt) {
         waveSpawned = 0;
         spawnT = 0.4;
       }
+      // The demo steers the shared Input object; snapshot the real player's
+      // input first and restore it after, or menu hover/clicks read demo
+      // coordinates (clicks then miss or activate the wrong item).
+      const snap = input.snapshot();
       autopilot(sdt);
       updatePlaying(sdt, true);
+      input.restore(snap);
       break;
     }
     case SCREENS.HOWTO:
+      input.takeMousePressed(); input.takeMouseReleased(); // keyboard-only screen: drop stray clicks
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
     case SCREENS.MAP:
+      input.takeMousePressed(); input.takeMouseReleased();
       if (input.takeKey('m') || input.takeKey('escape')) state.go(state.runActive ? SCREENS.PLAYING : SCREENS.TITLE);
       if (input.takeKey('enter') && !state.runActive) startRun();
       break;
     case SCREENS.INFO:
+      input.takeMousePressed(); input.takeMouseReleased();
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
     case SCREENS.NIGHT_INTRO:
+      input.takeMousePressed(); input.takeMouseReleased(); // a click here must not become a throw on PLAYING entry
       if (state.screenT > 2.2 || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       break;
     case SCREENS.BOSS_INTRO:
+      input.takeMousePressed(); input.takeMouseReleased();
       if (state.screenT > 2.4 || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       break;
     case SCREENS.PLAYING:
@@ -918,6 +931,7 @@ function step(dt) {
       } else if (input.takeKey('escape')) {
         toTitle();
       }
+      input.takeMousePressed(); input.takeMouseReleased(); // keyboard-only screen
       break;
     }
   }

@@ -56,6 +56,22 @@ export class Input {
     if (this.mouseDown) this.holdTime += dt;
     this.pressedKeys.clear();
   }
+  // Snapshot/restore the real player's input around the attract-mode demo,
+  // so demo steering never leaks into menu hover/click handling.
+  snapshot() {
+    return {
+      keys: new Set(this.keys), pressedKeys: new Set(this.pressedKeys),
+      mouseX: this.mouseX, mouseY: this.mouseY, mouseDown: this.mouseDown,
+      mousePressed: this.mousePressed, mouseReleased: this.mouseReleased,
+      rightPressed: this.rightPressed, holdTime: this.holdTime,
+    };
+  }
+  restore(s) {
+    this.keys = s.keys; this.pressedKeys = s.pressedKeys;
+    this.mouseX = s.mouseX; this.mouseY = s.mouseY; this.mouseDown = s.mouseDown;
+    this.mousePressed = s.mousePressed; this.mouseReleased = s.mouseReleased;
+    this.rightPressed = s.rightPressed; this.holdTime = s.holdTime;
+  }
   // Scripted input for the attract-mode demo and staged screenshots.
   scriptSet({ keys = [], mouseX, mouseY, mouseDown, mousePressed, mouseReleased, rightPressed } = {}) {
     this.keys = new Set(keys);
