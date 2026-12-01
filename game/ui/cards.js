@@ -4,6 +4,7 @@
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, panelChrome, formatScore } from '../engine/text.js';
 import { setProgress, recipeById } from '../content/recipes.js';
+import { nightDef, NIGHTS } from '../content/nights.js';
 
 const RARITY_COLOR = { COMMON: '#B8C4D8', RARE: '#57E6C4', EPIC: '#FFB347' };
 
@@ -115,7 +116,12 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   ctx.fillStyle = 'rgba(2,4,16,0.78)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'TONIGHT’S RECIPE', W / 2, 66, 40, PALETTE.amber, 'center');
-  labelText(ctx, `Night ${state.night} survived — pick one recipe for the run · TIPS ${formatScore(state.tips)}`, W / 2, 86, 18, PALETTE.cream, 'center');
+  // draft runs after a cleared night: state.night is the night just beaten
+  const nextNight = Math.min(NIGHTS.length, state.night + 1);
+  const bossNight = NIGHTS.find((n) => n.boss && n.n >= nextNight);
+  const bossNote = bossNight ? ` · BOSS IN ${bossNight.n - state.night}` : '';
+  const rerollNote = state.rerollsLeft > 0 ? ' · [X] REROLL' : '';
+  labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} CLEARED — NEXT: NIGHT ${nextNight} · ${nightDef(nextNight).name}${bossNote} · TIPS ${formatScore(state.tips)}${rerollNote}`, W / 2, 86, 17, PALETTE.cream, 'center');
   const rects = cardRects();
   const cheapest = Math.min(...choices.map((c) => c.cost));
   choices.forEach((r, i) => {
@@ -134,7 +140,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 96, 28);
     outlinedText(ctx, r.name, rect.x + rect.w / 2, y + 156, 30, PALETTE.cream, 'center');
     wrapText(ctx, r.desc, rect.x + rect.w / 2, y + 188, rect.w - 40, 23, 18, PALETTE.jade);
-    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 66, rect.w - 40, 20, 15, PALETTE.amber);
+    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 66, rect.w - 40, 20, 16, PALETTE.amber);
     // TAKE IT button
     const by = y + rect.h - 44;
     ctx.fillStyle = PALETTE.vermillion;
@@ -156,7 +162,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     labelText(ctx, s.members.map((m) => recipeById(m).name).join(' + '), x + 16, 516, 13, PALETTE.cream, 'left');
     labelText(ctx, `${s.have}/3 — ${s.bonus}${s.complete ? ' ✓ ACTIVE' : ''}`, x + 16, 538, 16, s.complete ? PALETTE.jade : PALETTE.amber, 'left');
   });
-  labelText(ctx, '1–3 or CLICK — take recipe · tips are earned from every slurp', W / 2, 584, 16, 'rgba(255,243,224,0.85)', 'center');
+  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (1 left)' : ''} · tips are earned from every slurp`, W / 2, 584, 16, 'rgba(255,243,224,0.85)', 'center');
 }
 
 export function draftPickAt(choices, W, H, mx, my) {

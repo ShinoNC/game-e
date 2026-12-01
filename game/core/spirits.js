@@ -217,7 +217,11 @@ export class Spirit {
     const look = this.state === 'held' ? 0 : 2;
     const eyeR = Math.max(9, r * 0.34);
     for (const ex of [-r * 0.34 + look, r * 0.34 + look]) {
-      ctx.fillStyle = 'rgba(87,230,196,0.55)';
+      ctx.fillStyle = 'rgba(87,230,196,0.28)';
+      ctx.beginPath();
+      ctx.arc(ex, -r * 0.18, eyeR * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(87,230,196,0.72)';
       ctx.beginPath();
       ctx.arc(ex, -r * 0.18, eyeR, 0, Math.PI * 2);
       ctx.fill();

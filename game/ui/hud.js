@@ -37,7 +37,7 @@ export function drawHud(ctx, g, time) {
 
   // left: night + wave
   const nd = nightDef(state.night);
-  outlinedText(ctx, `NIGHT ${state.night} · ${nd.name}`, 18, 30, 24, PALETTE.cream, 'left', 4);
+  outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 18, 30, 24, PALETTE.cream, 'left', 4);
   labelText(ctx, `WAVE ${Math.min(waveSpawned, waveTotal)}/${waveTotal}`, 18, 54, 17, PALETTE.lanternHot, 'left');
   // wave progress bar
   ctx.fillStyle = 'rgba(255,243,224,0.18)';
@@ -45,9 +45,9 @@ export function drawHud(ctx, g, time) {
   ctx.fillStyle = PALETTE.spirit;
   ctx.fillRect(150, 43, 150 * Math.min(1, waveSpawned / Math.max(1, waveTotal)), 9);
 
-  // centre: SCORE (vector numerals) + multiplier
-  labelText(ctx, 'SCORE', W / 2, 20, 15, PALETTE.lanternHot, 'center');
-  drawVectorNumber(ctx, formatScore(state.score), W / 2, 56, 30, scoring.fever ? PALETTE.feverGold : PALETTE.cream, 'center');
+  // centre: SCORE (vector numerals) + multiplier — label left of the number
+  const scoreW = drawVectorNumber(ctx, formatScore(state.score), W / 2, 56, 30, scoring.fever ? PALETTE.feverGold : PALETTE.cream, 'center');
+  labelText(ctx, 'SCORE', W / 2 - scoreW / 2 - 10, 52, 16, PALETTE.lanternHot, 'right');
   if (scoring.multiplier > 1) {
     outlinedText(ctx, `x${scoring.multiplier}`, W / 2 + 262, 50, 30, PALETTE.vermillion, 'left', 5);
   }
@@ -64,7 +64,7 @@ export function drawHud(ctx, g, time) {
   for (let i = 0; i < Math.max(3, state.lives); i++) {
     drawLanternLife(ctx, W - 34 - i * 34, 26, i < state.lives);
   }
-  labelText(ctx, 'LANTERNS', W - 16, 56, 14, PALETTE.lanternHot, 'right');
+  labelText(ctx, 'LIVES ×3', W - 16, 58, 16, PALETTE.lanternHot, 'right');
 
   // boss bar (segmented by phase)
   if (boss && boss.alive) {
@@ -102,7 +102,7 @@ export function drawHud(ctx, g, time) {
     ctx.moveTo(x + 10, y + 26);
     ctx.quadraticCurveTo(x + 22, y + 10, x + 34, y + 24);
     ctx.stroke();
-    labelText(ctx, `${n.key} ${n.name}`, x + 42, y + 26, n.name.length > 7 ? 13 : 15, active ? '#14142B' : PALETTE.cream, 'left');
+    labelText(ctx, `${n.key} ${n.name}`, x + 42, y + 26, n.name.length > 7 ? 13 : 16, active ? '#14142B' : PALETTE.cream, 'left');
   });
 
   // bottom-right: broth + fever meters
@@ -111,12 +111,12 @@ export function drawHud(ctx, g, time) {
   ctx.beginPath();
   ctx.roundRect(mx, my, 220, 40, 8);
   ctx.fill();
-  labelText(ctx, 'BROTH', mx + 10, my + 17, 13, PALETTE.brothLight, 'left');
+  labelText(ctx, 'BROTH', mx + 8, my + 17, 16, PALETTE.brothLight, 'left');
   ctx.fillStyle = 'rgba(255,243,224,0.16)';
   ctx.fillRect(mx + 66, my + 8, 140, 10);
   ctx.fillStyle = broth.canSplash ? PALETTE.broth : '#8A6A3A';
   ctx.fillRect(mx + 66, my + 8, 140 * broth.frac, 10);
-  labelText(ctx, 'FEVER', mx + 10, my + 34, 13, scoring.fever ? PALETTE.feverRed : PALETTE.lanternHot, 'left');
+  labelText(ctx, 'FEVER', mx + 8, my + 34, 16, scoring.fever ? PALETTE.feverRed : PALETTE.lanternHot, 'left');
   ctx.fillStyle = 'rgba(255,243,224,0.16)';
   ctx.fillRect(mx + 66, my + 25, 140, 10);
   const feverFrac = scoring.fever ? scoring.feverT / (scoring.feverDur * 1) : Math.min(1, scoring.chain / 25);
@@ -125,7 +125,7 @@ export function drawHud(ctx, g, time) {
 
   // control hint, small, above the bottom bars
   ctx.globalAlpha = 0.75;
-  labelText(ctx, 'CLICK throw · CLICK whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 13, PALETTE.cream, 'center');
+  labelText(ctx, 'CLICK throw · CLICK whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 16, PALETTE.cream, 'center');
   ctx.globalAlpha = 1;
 }
 

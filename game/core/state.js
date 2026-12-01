@@ -26,9 +26,9 @@ export class GameState {
     // persistent across runs (title screen bookkeeping)
     this.bestScore = 214880;
     this.recentRuns = [
-      { pct: 71, result: 'GAME OVER', score: 128450 },
-      { pct: 57, result: 'GAME OVER', score: 86400 },
-      { pct: 100, result: 'DAWN!', score: 214880 },
+      { pct: 71, result: 'GAME OVER', score: 128450, time: '12:41' },
+      { pct: 57, result: 'GAME OVER', score: 86400, time: '09:37' },
+      { pct: 100, result: 'DAWN!', score: 214880, time: '18:52' },
     ];
     this.menuSel = 1; // NEW RUN
     this.runActive = false;
@@ -57,6 +57,7 @@ export class GameState {
     };
     this.armorReady = false;
     this.draftChoices = [];
+    this.rerollsLeft = 1;
     this.bossIntroId = null;
     this.koCount = 0;
   }
@@ -89,7 +90,9 @@ export class GameState {
 
   finishRun(won) {
     const pct = won ? 100 : Math.round(((this.night - 1) / 7) * 100 + 14);
-    this.recentRuns.unshift({ pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score });
+    const mm = String(Math.floor(this.runTime / 60)).padStart(2, '0');
+    const ss = String(Math.floor(this.runTime % 60)).padStart(2, '0');
+    this.recentRuns.unshift({ pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score, time: `${mm}:${ss}` });
     this.recentRuns = this.recentRuns.slice(0, 3);
     if (this.score > this.bestScore) this.bestScore = this.score;
     this.runActive = false;

@@ -46,7 +46,7 @@ export function drawTitle(ctx, W, H, time, state) {
       ctx.lineWidth = 2;
       ctx.strokeRect(r.x, r.y - 15, r.w, r.h);
     }
-    labelText(ctx, item.label, r.x + 12, r.y, 18, disabled ? 'rgba(255,243,224,0.35)' : PALETTE.cream, 'left');
+    labelText(ctx, item.label, r.x + 12, r.y, 18, disabled ? 'rgba(255,243,224,0.62)' : PALETTE.cream, 'left');
     labelText(ctx, `[${item.key}]`, r.x + r.w - 12, r.y, 18, selected ? PALETTE.cream : PALETTE.amber, 'right');
   });
   // RECENT RUNS (456,312,520,228)
@@ -56,6 +56,7 @@ export function drawTitle(ctx, W, H, time, state) {
     labelText(ctx, `RUN ${i + 1}`, 476, y, 18, PALETTE.cream, 'left');
     barMeter(ctx, 476, y + 8, 280, 12, run.pct / 100, run.result === 'DAWN!' ? PALETTE.jade : PALETTE.amber);
     labelText(ctx, `${run.pct}%`, 766, y + 18, 18, PALETTE.amber, 'left');
+    labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, 476, y + 40, 15, PALETTE.amber, 'left');
     const badge = run.result;
     const bw = badge === 'DAWN!' ? 92 : 128;
     ctx.fillStyle = badge === 'DAWN!' ? PALETTE.jade : PALETTE.vermillion;
@@ -66,15 +67,15 @@ export function drawTitle(ctx, W, H, time, state) {
     labelText(ctx, badge, 956 - bw / 2, y + 4, 16, badge === 'DAWN!' ? '#08231C' : PALETTE.cream, 'center');
   });
   // stat row: 8 boxes (48,548,928,72)
-  const stats = [['7', 'NT'], ['4', 'NDL'], ['9', 'SPR'], ['18', 'RCP'], ['3', 'BSS'], ['32', 'CAL'], ['27', 'MDL'], ['5', 'CHL']];
+  const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'CALLS'], ['27', 'MEDALS'], ['5', 'TASKS']];
   stats.forEach(([num, tag], i) => {
     const x = 48 + i * 117;
     panelChrome(ctx, x, 548, 109, 72, PALETTE.amber);
     outlinedText(ctx, num, x + 54, 592, 34, PALETTE.amber, 'center');
-    labelText(ctx, tag, x + 54, 612, 14, PALETTE.cream, 'center');
+    labelText(ctx, tag, x + 54, 613, 16, PALETTE.cream, 'center');
   });
   // hint bar y624
-  labelText(ctx, 'WASD move · CLICK throw · CLICK whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash', 48, 630, 15, 'rgba(255,243,224,0.9)', 'left');
+  labelText(ctx, 'WASD move · CLICK throw · CLICK whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash', 48, 632, 16, 'rgba(255,243,224,0.9)', 'left');
   labelText(ctx, `BEST ${formatScore(state.bestScore)}`, 900, 630, 16, PALETTE.amber, 'right');
   labelText(ctx, 'v1.0', 976, 630, 16, PALETTE.cream, 'right');
 }
@@ -149,7 +150,7 @@ export function drawGameOver(ctx, W, H, state, time) {
   ctx.fillStyle = 'rgba(2,4,16,0.85)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'THE STALL CLOSES', W / 2, 100, 72, PALETTE.vermillion, 'center');
-  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${state.dawnIn()} AM`, W / 2, 136, 20, PALETTE.cream, 'center');
+  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${nightDef(state.night).name}`, W / 2, 136, 20, PALETTE.cream, 'center');
   labelText(ctx, 'FINAL SCORE', W / 2, 176, 22, PALETTE.amber, 'center');
   drawVectorNumber(ctx, formatScore(state.score), W / 2, 272, 88, PALETTE.amber, 'center');
   if (state.score >= state.bestScore && state.score > 0) {

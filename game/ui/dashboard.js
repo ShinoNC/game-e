@@ -41,12 +41,12 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 0, W, 44);
   ctx.fillStyle = PALETTE.amber;
   ctx.fillRect(0, 44, W, 2);
-  outlinedText(ctx, `NIGHT ${state.night} · ${nd.name}`, 16, 32, 26, PALETTE.cream, 'left');
-  labelText(ctx, `DAWN IN ${state.dawnIn()}`, 430, 30, 18, PALETTE.jade, 'left');
-  labelText(ctx, 'SCORE', 640, 18, 13, PALETTE.amber, 'center');
-  drawVectorNumber(ctx, formatScore(state.score), 640, 40, 26, PALETTE.cream, 'center');
+  outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 16, 32, 26, PALETTE.cream, 'left');
+  labelText(ctx, `DAWN IN ${state.dawnIn()}`, 380, 30, 18, PALETTE.jade, 'left');
+  const scoreW = drawVectorNumber(ctx, formatScore(state.score), 680, 40, 26, PALETTE.cream, 'center');
+  labelText(ctx, 'SCORE', 680 - scoreW / 2 - 10, 38, 16, PALETTE.amber, 'right');
+  labelText(ctx, 'LIVES ×3', 900, 31, 16, PALETTE.cream, 'right');
   for (let i = 0; i < 3; i++) drawLanternLife(ctx, 912 + i * 36, 22, i < state.lives);
-  labelText(ctx, 'LANTERNS', 954, 42, 11, PALETTE.cream, 'center');
 
   const alive = spirits.filter((s) => s.hp > 0);
   const stamina = player.dashCd > 0 ? Math.max(0, 1 - player.dashCd / 1.1) : 1;
@@ -67,7 +67,7 @@ export function drawDashboard(ctx, view, time) {
     ] },
     { x: 272, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
       ['GOALS', `${goals}/4`, null, PALETTE.amber],
-      ['SERVED', `${served}/${waveTotal}`, waveTotal ? served / waveTotal : 0, PALETTE.amber],
+      ['SERVED', `${served}/${waveTotal}${waveTotal && served >= waveTotal ? ' ✓' : ''}`, waveTotal ? served / waveTotal : 0, PALETTE.amber],
       ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
       ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
     ] },
@@ -90,7 +90,7 @@ export function drawDashboard(ctx, view, time) {
     p.rows.forEach(([label, value, frac, color], i) => {
       const col = i % 2, rowI = Math.floor(i / 2);
       const rx = p.x + 12 + col * 112, ry = 92 + rowI * 16;
-      labelText(ctx, label, rx, ry, 12, 'rgba(255,243,224,0.75)', 'left');
+      labelText(ctx, label, rx, ry, 13, 'rgba(255,243,224,0.75)', 'left');
       labelText(ctx, value, rx + 104, ry, 15, color, 'right');
       if (frac !== null) barMeter(ctx, rx + 56, ry + 3, 48, 4, frac, color);
     });
@@ -124,6 +124,22 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, warn, W / 2, 182, 20, PALETTE.cream, 'center');
   }
 
+  // boss bar: thin segmented strip under the warning pill
+  if (boss && boss.alive) {
+    const bx = 232, bw = 560, by = 190;
+    panelChrome(ctx, bx, by, bw, 28, PALETTE.vermillion);
+    labelText(ctx, `BOSS — ${boss.def.name}`, bx + 12, by + 20, 16, PALETTE.cream, 'left');
+    const segX = bx + 252, segW = 176;
+    for (let i = 0; i < 3; i++) {
+      const segFrac = Math.max(0, Math.min(1, boss.hpFrac * 3 - i));
+      ctx.fillStyle = 'rgba(255,243,224,0.14)';
+      ctx.fillRect(segX + i * (segW / 3) + 1, by + 8, segW / 3 - 2, 12);
+      ctx.fillStyle = ['#E63946', '#FF9E4A', '#FFD166'][i];
+      ctx.fillRect(segX + i * (segW / 3) + 1, by + 8, (segW / 3 - 2) * segFrac, 12);
+    }
+    labelText(ctx, `PHASE ${boss.phase + 1}`, bx + bw - 12, by + 20, 16, PALETTE.amber, 'right');
+  }
+
   // stall light chip by the brazier
   panelChrome(ctx, 16, 200, 196, 30, PALETTE.jade);
   labelText(ctx, 'STALL LIGHT 100%', 28, 222, 16, PALETTE.jade, 'left');
@@ -140,9 +156,9 @@ export function drawDashboard(ctx, view, time) {
     ctx.strokeRect(x, y, 140, 30);
     labelText(ctx, `${i + 1} ${n.name}`, x + 70, y + 21, 16, active ? '#14142B' : PALETTE.cream, 'center');
   });
-  labelText(ctx, 'BROTH', 660, 504, 15, PALETTE.cream, 'left');
+  labelText(ctx, 'BROTH', 656, 504, 16, PALETTE.cream, 'left');
   barMeter(ctx, 720, 492, 180, 12, broth.value / 100, PALETTE.broth);
-  labelText(ctx, 'FEVER', 660, 524, 15, PALETTE.cream, 'left');
+  labelText(ctx, 'FEVER', 656, 524, 16, PALETTE.cream, 'left');
   barMeter(ctx, 720, 512, 180, 12, scoring.feverFrac, PALETTE.feverRed);
   labelText(ctx, `TIPS ${formatScore(state.tips)}`, 992, 504, 16, PALETTE.amber, 'right');
   labelText(ctx, `RECIPES ${state.ownedRecipes.length}/18`, 992, 524, 16, PALETTE.cream, 'right');
@@ -163,8 +179,8 @@ export function drawDashboard(ctx, view, time) {
     ctx.strokeStyle = PALETTE.amber;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(x, 566, 108, 26);
-    labelText(ctx, k, x + 54, 585, 15, PALETTE.cream, 'center');
-    labelText(ctx, v, x + 54, 610, 13, PALETTE.jade, 'center');
+    labelText(ctx, k, x + 54, 585, 16, PALETTE.cream, 'center');
+    labelText(ctx, v, x + 54, 612, 16, PALETTE.jade, 'center');
   });
-  labelText(ctx, 'TAB — dashboard · M — map · ESC — title', W / 2, 632, 14, 'rgba(255,243,224,0.7)', 'center');
+  labelText(ctx, 'TAB — dashboard · M — map · ESC — title', W / 2, 634, 16, 'rgba(255,243,224,0.7)', 'center');
 }

@@ -147,6 +147,7 @@ function nightCleared() {
     return;
   }
   state.draftChoices = draftThree(rng, state.ownedRecipes);
+  state.rerollsLeft = 1;
   state.go(SCREENS.DRAFT);
   announce('Choose a recipe');
 }
@@ -644,6 +645,10 @@ function stageShot(name) {
     const brute = new Spirit('brute', 940, 470, rng, 1.1);
     brute.bornT = 2;
     spirits.push(brute);
+    // night 5 is a boss night: THE STALE FEAST mid-fight, phase 2
+    boss = new Boss('feast', 800, 390);
+    boss.hp = Math.round(boss.maxHp * 0.5);
+    boss.phase = 1;
     broth.value = 62;
     waveSpawned = 16; waveTotal = nightTotalSpirits(5);
     for (let i = 0; i < 14; i++) particles.sparks(520, 320, 3, rng);
@@ -669,9 +674,12 @@ function stageShot(name) {
     waveSpawned = 0;
     spawnT = 0.4;
     for (let i = 0; i < 50; i++) { autopilot(1 / 60); updatePlaying(1 / 60, true); }
+    // park the demo chef in open sky, clear of the menu panels
+    player.x = 740; player.y = 170;
     state.go(SCREENS.TITLE);
   } else if (name === 'draft') {
-    state.night = 5;
+    state.night = 4; // draft after clearing night 4, before night 5
+    state.rerollsLeft = 1;
     stageRun();
     const wanted = ['chili-oil', 'golden-broth', 'sesame-armor'];
     state.draftChoices = wanted.map((id) => recipeById(id));
@@ -864,6 +872,12 @@ function step(dt) {
       updatePlaying(sdt, !!SHOT);
       break;
     case SCREENS.DRAFT: {
+      if (input.takeKey('x') && state.rerollsLeft > 0) {
+        state.rerollsLeft -= 1;
+        state.draftChoices = draftThree(rng, state.ownedRecipes);
+        audio.fanfare();
+        break;
+      }
       let pick = -1;
       for (let i = 0; i < 3; i++) if (input.takeKey(String(i + 1))) pick = i;
       if (input.takeMousePressed()) {
