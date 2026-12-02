@@ -185,7 +185,7 @@ export function drawDashboard(ctx, view, time) {
   // one name line + one dialogue line, pinned bottom-left above the
   // NOODLE RACK band so it stops biting into the action
   if (bossLive && boss.def.tip) {
-    const qx = 16, qy = 402, qw = 264, qh = 44;
+    const qx = 16, qy = 482, qw = 264, qh = 44;
     panelChrome(ctx, qx, qy, qw, qh, PALETTE.jade);
     ctx.font = '700 13px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.amber;
@@ -201,17 +201,18 @@ export function drawDashboard(ctx, view, time) {
     ctx.fillText(tip, qx + 14, qy + 37);
   }
 
-  // bottom band (16,460,992,72): four labelled boxes — NOODLE RACK,
-  // METERS, COOKBOOK icon strip, THE TIN
-  panelChrome(ctx, 16, 460, 992, 72, PALETTE.amber);
+  // bottom band (16,540,992,72): four labelled boxes — NOODLE RACK,
+  // METERS, COOKBOOK icon strip, THE TIN. It sits at the very bottom
+  // of the frame so the arena above it keeps the full scene height.
+  panelChrome(ctx, 16, 540, 992, 72, PALETTE.amber);
   ctx.strokeStyle = 'rgba(255,243,224,0.18)';
   ctx.lineWidth = 1.5;
   for (const dx of [584, 776, 896]) {
-    ctx.beginPath(); ctx.moveTo(dx, 466); ctx.lineTo(dx, 526); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(dx, 546); ctx.lineTo(dx, 606); ctx.stroke();
   }
-  labelText(ctx, 'NOODLE RACK', 28, 480, 13, PALETTE.amber, 'left');
+  labelText(ctx, 'NOODLE RACK', 28, 560, 13, PALETTE.amber, 'left');
   NOODLE_DEFS.forEach((n, i) => {
-    const x = 28 + i * 138, y = 486;
+    const x = 28 + i * 138, y = 566;
     const active = i === noodleIdx;
     ctx.fillStyle = active ? PALETTE.amber : 'rgba(255,243,224,0.08)';
     ctx.fillRect(x, y, 130, 38);
@@ -221,49 +222,35 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, `${i + 1} ${n.name}`, x + 65, y + 18, 15, active ? '#14142B' : PALETTE.cream, 'center');
     labelText(ctx, n.tag, x + 65, y + 32, 11, active ? '#14142B' : n.glow, 'center');
   });
-  labelText(ctx, 'METERS', 592, 480, 13, PALETTE.amber, 'left');
-  labelText(ctx, 'BROTH', 592, 502, 13, PALETTE.cream, 'left');
-  barMeter(ctx, 648, 492, 120, 10, broth.frac, PALETTE.broth);
-  labelText(ctx, 'FEVER', 592, 522, 13, PALETTE.cream, 'left');
-  barMeter(ctx, 648, 512, 120, 10, scoring.feverFrac, PALETTE.feverRed);
-  labelText(ctx, 'COOKBOOK', 784, 480, 13, PALETTE.amber, 'left');
+  labelText(ctx, 'METERS', 592, 560, 13, PALETTE.amber, 'left');
+  labelText(ctx, 'BROTH', 592, 582, 13, PALETTE.cream, 'left');
+  barMeter(ctx, 648, 572, 120, 10, broth.frac, PALETTE.broth);
+  labelText(ctx, 'FEVER', 592, 602, 13, PALETTE.cream, 'left');
+  barMeter(ctx, 648, 592, 120, 10, scoring.feverFrac, PALETTE.feverRed);
+  labelText(ctx, 'COOKBOOK', 784, 560, 13, PALETTE.amber, 'left');
   // one small bowl per owned recipe, tinted by its set — the bowl motif
   const SET_COLOR = { heat: '#FF7A5C', broth: '#E8A838', fortune: '#57E6C4' };
   state.ownedRecipes.slice(0, 6).forEach((id, i) => {
-    drawIcon(ctx, 'bowl', 794 + i * 17, 502, 7, SET_COLOR[setOf(id)?.id] || PALETTE.amber);
+    drawIcon(ctx, 'bowl', 794 + i * 17, 582, 7, SET_COLOR[setOf(id)?.id] || PALETTE.amber);
   });
-  labelText(ctx, `${state.ownedRecipes.length}/18`, 784, 524, 14, PALETTE.cream, 'left');
-  labelText(ctx, 'THE TIN', 952, 480, 13, PALETTE.amber, 'center');
-  outlinedText(ctx, formatScore(state.tips), 952, 508, 24, PALETTE.amber, 'center');
-  labelText(ctx, 'TIPS IN THE TIN', 952, 524, 10, PALETTE.cream, 'center');
+  labelText(ctx, `${state.ownedRecipes.length}/18`, 784, 604, 14, PALETTE.cream, 'left');
+  labelText(ctx, 'THE TIN', 952, 560, 13, PALETTE.amber, 'center');
+  outlinedText(ctx, formatScore(state.tips), 952, 588, 24, PALETTE.amber, 'center');
+  labelText(ctx, 'TIPS IN THE TIN', 952, 604, 10, PALETTE.cream, 'center');
 
-  // controls bar (0,552,1024,80)
-  ctx.fillStyle = 'rgba(8,6,18,0.95)';
-  ctx.fillRect(0, 552, W, 88);
+  // hint strip (0,614,1024,26): one merged hint line — counter rule +
+  // panel keys. A resisted whip lights it up in the counter noodle's
+  // colour. No keycap row: the scene keeps the space.
+  ctx.fillStyle = 'rgba(8,6,18,0.92)';
+  ctx.fillRect(0, 614, W, 26);
   ctx.fillStyle = PALETTE.amber;
-  ctx.fillRect(0, 552, W, 2);
-  const keys = [
-    ['WASD', 'MOVE'], ['CLICK', 'THROW'], ['CLICK AGAIN', 'WHIP'], ['HOLD+REL', 'SLING'],
-    ['R-CLICK', 'REEL'], ['1–4', 'NOODLE'], ['SPACE', 'SPLASH'], ['SHIFT', 'DASH'],
-  ];
-  keys.forEach(([k, v], i) => {
-    const x = 24 + i * 124;
-    ctx.fillStyle = 'rgba(255,243,224,0.1)';
-    ctx.fillRect(x, 564, 108, 24);
-    ctx.strokeStyle = PALETTE.amber;
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, 564, 108, 24);
-    labelText(ctx, k, x + 54, 582, 16, PALETTE.cream, 'center');
-    labelText(ctx, v, x + 54, 604, 15, PALETTE.jade, 'center');
-  });
-  // one merged hint line: counter rule + panel keys. A resisted whip
-  // lights it up in the counter noodle's colour.
+  ctx.fillRect(0, 614, W, 2);
   const hintHot = state.counterHintT > 0;
   ctx.font = '700 14px SlurpVN, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText("①–④ counter noodle · TAB board · M map · ESC pause", 24, 626);
+  ctx.fillText("①–④ counter noodle · TAB board · M map · ESC pause", 24, 632);
   ctx.shadowBlur = 0;
-  labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');
+  labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 632, 13, 'rgba(255,179,71,0.85)', 'right');
 }

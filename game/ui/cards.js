@@ -212,7 +212,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   ctx.lineWidth = 2;
   ctx.strokeRect(W / 2 - 150, 578, 300, 28);
   labelText(ctx, '[S] SKIP — TAKE 50 TIPS', W / 2, 598, 16, PALETTE.jade, 'center');
-  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (150 tips)' : ''} · tips are earned from every slurp`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
+  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (150 tips)' : ''}`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 628, 13, 'rgba(255,179,71,0.85)', 'right');
 }
 

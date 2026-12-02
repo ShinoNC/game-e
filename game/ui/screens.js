@@ -342,63 +342,9 @@ export function drawTitle(ctx, W, H, time, state) {
       selected && !disabled ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber),
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream);
   });
-  // saved runs paper panel x592–976 y56–296 — shrinks to a stub when
-  // empty so it stops covering a third of the sky and the moon
-  const px = 592, py = 56, pw = 384, ph = state.recentRuns.length ? 240 : 116;
-  const ink = '#1B1B3A';
-  ctx.fillStyle = 'rgba(0,0,0,0.45)';
-  ctx.fillRect(px + 6, py + 8, pw, ph);
-  ctx.fillStyle = '#F6E7C8';
-  ctx.fillRect(px, py, pw, ph);
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(px + 1, py + 1, pw - 2, ph - 2);
-  ctx.save();
-  ctx.setLineDash([6, 5]);
-  ctx.strokeStyle = 'rgba(27,27,58,0.55)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(px + 8, py + 8, pw - 16, ph - 16);
-  ctx.restore();
-  labelText(ctx, `SAVED RUNS ${state.recentRuns.length}/3`, px + 20, py + 34, 20, ink, 'left');
-  ctx.fillStyle = ink;
-  ctx.fillRect(px + 20, py + 42, pw - 40, 2);
-  if (!state.recentRuns.length) {
-    labelText(ctx, 'NO SAVED RUNS YET', px + pw / 2, py + 78, 18, ink, 'center');
-    ctx.globalAlpha = 0.75;
-    labelText(ctx, 'Finish a run — it will be pinned here.', px + pw / 2, py + 102, 16, ink, 'center');
-    ctx.globalAlpha = 1;
-  }
-  state.recentRuns.forEach((run, i) => {
-    const y = py + 58 + i * 58;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(px + 32, y + 12, 11, 0, Math.PI * 2); ctx.stroke();
-    labelText(ctx, String(i + 1), px + 32, y + 18, 16, ink, 'center');
-    const chip = run.result;
-    ctx.font = '700 16px Baloo2, sans-serif';
-    const chipW = Math.ceil(ctx.measureText(chip).width) + 18;
-    // the night name shrinks to fit the space left of the result chip
-    const runName = run.night ? `NIGHT ${run.night} · ${nightDef(run.night).name}` : `RUN ${i + 1}`;
-    let nameSize = 16;
-    ctx.font = `700 ${nameSize}px Baloo2, sans-serif`;
-    while (ctx.measureText(runName).width > pw - 20 - chipW - 60 && nameSize > 11) {
-      nameSize -= 1;
-      ctx.font = `700 ${nameSize}px Baloo2, sans-serif`;
-    }
-    labelText(ctx, runName, px + 52, y + 18, nameSize, ink, 'left');
-    ctx.fillStyle = chip === 'DAWN!' ? PALETTE.jade : PALETTE.vermillion;
-    ctx.beginPath(); ctx.roundRect(px + pw - 20 - chipW, y + 1, chipW, 22, 5); ctx.fill();
-    ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke();
-    labelText(ctx, chip, px + pw - 20 - chipW / 2, y + 17, 16, chip === 'DAWN!' ? ink : PALETTE.cream, 'center');
-    ctx.fillStyle = 'rgba(27,27,58,0.18)';
-    ctx.fillRect(px + 52, y + 26, 184, 10);
-    ctx.fillStyle = chip === 'DAWN!' ? PALETTE.spiritDeep : PALETTE.lanternDeep;
-    ctx.fillRect(px + 52, y + 26, Math.max(0, Math.min(1, run.pct / 100)) * 184, 10);
-    ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
-    ctx.strokeRect(px + 52, y + 26, 184, 10);
-    labelText(ctx, `${run.pct}%`, px + 246, y + 39, 20, ink, 'left');
-    labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, px + 52, y + 52, 16, ink, 'left');
-  });
+  // finished runs are recorded in state.recentRuns (the lantern count
+  // above reads them) but the title shows no run history panel — the
+  // right side stays open sky over the hero stall
   // stat boxes on the counter band
   const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'VOICES'], ['27', 'MEDALS'], ['5', 'CHALLENGES']];
   stats.forEach(([num, tag], i) => {
@@ -413,7 +359,7 @@ export function drawTitle(ctx, W, H, time, state) {
   });
   // control row
   let cx = 48;
-  const controls = [['↑↓', 'CHOOSE'], ['ENTER', 'START'], ['N', 'NEW RUN'], ['M', 'MAP'], ['1 2 3', 'SLOT']];
+  const controls = [['↑↓', 'CHOOSE'], ['ENTER', 'START'], ['N', 'NEW RUN'], ['M', 'MAP']];
   for (const [key, act] of controls) {
     const kw = drawKeycap(ctx, cx, 602, key, '#0E1130', PALETTE.cream, PALETTE.cream);
     labelText(ctx, act, cx + kw + 8, 617, 16, PALETTE.cream, 'left');

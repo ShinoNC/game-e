@@ -1030,9 +1030,9 @@ function render() {
   market.drawLightPools(ctx, lanterns.positions(time), player.x, player.y);
   stains.draw(ctx);
   market.drawProps(ctx, time);
-  // the chef's stall sits at y548 — with the dashboard on, only its sign
-  // board would peek out between SUPPLIES and the controls bar, so the
-  // stall is drawn only in the full-height HUD layout
+  // the chef's stall sits at y548 — with the dashboard on, the band
+  // covers that strip, so the stall is drawn only in the full-height
+  // HUD layout
   if (!state.dashboard) market.drawChefStall(ctx, 512, 548);
 
   camera.apply(ctx, feel.shakeX, feel.shakeY);
