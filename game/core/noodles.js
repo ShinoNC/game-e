@@ -104,6 +104,26 @@ export class NoodleLasso {
       this.held = this.held.filter((s) => s.hp > 0);
       if (!this.held.length && this.mode === 'held') this.mode = 'returning';
     }
+    // RAMEN's double grip: while one spirit rides the rope, the tip can
+    // snag a second one it sweeps through (held or whipping). The
+    // counter rule still applies — a spirit weak to another noodle is
+    // never caught, it just takes the whip like any free spirit.
+    const trySecondCatch = () => {
+      if (def.special !== 'double' || this.held.length >= 2) return;
+      for (const s of spirits) {
+        if (s.state !== 'free' || s.hp <= 0) continue;
+        if (s.def.weakTo && s.def.weakTo !== def.id) continue;
+        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
+        if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
+          s.state = 'held';
+          s.heldBy = this;
+          s.heldT = 0;
+          this.held.push(s);
+          events.onSnag?.(s);
+          break;
+        }
+      }
+    };
     // --- tip motion by mode
     if (this.mode === 'flying') {
       this.flyT += dt;
@@ -118,9 +138,14 @@ export class NoodleLasso {
         const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
         if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
           // counter rule: a wrong noodle cannot catch at all — the spirit
-          // slips off the rope and the tip flies on (feedback via event)
+          // slips off the rope and the tip flies on (feedback via event).
+          // The tip crosses the catch circle over several frames, so the
+          // slip feedback is rate-limited per spirit: one flash per pass.
           if (s.def.weakTo && s.def.weakTo !== def.id) {
-            events.onWrongCatch?.(s);
+            if (!(s.wrongCatchT > 0)) {
+              s.wrongCatchT = 0.5;
+              events.onWrongCatch?.(s);
+            }
             continue;
           }
           s.state = 'held';
@@ -143,7 +168,7 @@ export class NoodleLasso {
       }
     } else if (this.mode === 'held') {
       const h = this.held[0];
-      if (h) { this.tipX = h.x; this.tipY = h.y; }
+      if (h) { this.tipX = h.x; this.tipY = h.y; trySecondCatch(); }
       else this.mode = 'returning';
     } else if (this.mode === 'whipping') {
       this.whipT -= dt;
@@ -153,6 +178,9 @@ export class NoodleLasso {
       // sink behind the SUPPLIES bar at the bottom of the screen
       this.tipX = clamp(chefX + Math.cos(this.whipAngle) * r, ARENA.left + 18, ARENA.right - 18);
       this.tipY = clamp(chefY + Math.sin(this.whipAngle) * r, ARENA.top + 18, ARENA.bottom - 18);
+      // sweep-catch before the strikes: a spirit the tip runs through is
+      // gripped (RAMEN) instead of struck this frame
+      trySecondCatch();
       for (const s of this.held) {
         s.x = this.tipX; s.y = this.tipY;
         s.vx = Math.cos(this.whipAngle + Math.PI / 2) * this.whipDir * 700;

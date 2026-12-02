@@ -182,7 +182,7 @@ function nightFailed() {
   // recipes from the night-start snapshot, but never the life — so a
   // chef who serves nobody loses the run for real instead of looping
   // the same night forever.
-  state.lives -= 1;
+  state.lives = Math.max(0, state.lives - 1);
   if (state.lives <= 0) {
     state.finishRun(false);
     input.clearLatches();
@@ -699,7 +699,7 @@ function hurtPlayer(reason) {
   // early nights hit softer — night 1 teaches, it does not execute
   player.hp -= state.night <= 1 ? 14 : state.night === 2 ? 18 : 22;
   if (player.hp <= 0) {
-    state.lives -= 1;
+    state.lives = Math.max(0, state.lives - 1);
     player.hp = 100;
   }
   player.hurt(feel);
@@ -1530,9 +1530,16 @@ function step(dt) {
 window.addEventListener('pointerdown', () => audio.ensure(), { once: true });
 window.addEventListener('keydown', () => audio.ensure(), { once: true });
 
+// alt-tab / tab switch mid-fight pauses the run instead of letting the
+// market play on without the chef (ESC/Enter resumes from PAUSED)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.screen === SCREENS.PLAYING) state.go(SCREENS.PAUSED);
+});
+
 // live balance knobs + boot invariants. Staged shots skip the tuning
 // fetch so every screenshot renders at shipped balance, deterministically.
-installTuningHook();
+// The console hook is a playtest tool only — it never ships to players.
+if (params.get('debug') === '1') installTuningHook();
 if (!SHOT) loadTuning();
 const selfTests = runSelfTests();
 console.log('[selftest]', Object.entries(selfTests).map(([k, v]) => `${k}: ${v.pass ? 'PASS' : 'FAIL — ' + v.detail}`).join(' · '));

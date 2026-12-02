@@ -30,6 +30,7 @@ export class Spirit {
     this.spin = 0;
     this.slowT = 0;
     this.whipHitT = 0;
+    this.wrongCatchT = 0; // wrong-noodle slip feedback cooldown (noodles.js)
     this.hitFlash = 0;
     this.resistT = 0; // wrong-noodle whip: shake + badge pulse, no text
     this.shootT = rng.range(1.2, 2.4);
@@ -50,6 +51,7 @@ export class Spirit {
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.resistT > 0) this.resistT -= dt;
     if (this.whipHitT > 0) this.whipHitT -= dt;
+    if (this.wrongCatchT > 0) this.wrongCatchT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
     const slowF = (this.slowT > 0 ? 0.45 : 1) * mods.spiritSlow;
 
