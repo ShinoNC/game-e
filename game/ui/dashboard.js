@@ -59,7 +59,7 @@ function edgeArrow(ctx, from, to, color, time) {
 }
 
 export function drawDashboard(ctx, view, time) {
-  const { state, scoring, broth, noodleIdx, boss, spirits, player, W } = view;
+  const { state, scoring, style, broth, noodleIdx, boss, spirits, player, W } = view;
   const nd = nightDef(state.night);
   const alive = spirits.filter((s) => s.hp > 0);
   const anger = Math.min(100, scoring.chain * 5 + alive.length * 2 + (boss ? 6 : 0));
@@ -112,6 +112,22 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 48, W * Math.min(1, scoring.feverFrac), 7);
   ctx.restore();
   labelText(ctx, scoring.fever ? 'FEVER!' : 'FEVER', 8, 54, 11, scoring.fever ? PALETTE.feverRed : PALETTE.cream, 'left');
+
+  // ---- STYLE rank: the showmanship grade, bottom-right above the
+  // band — big letter, progress to the next rank, live multiplier.
+  // Skill reads at a glance; the rank is the night's score engine.
+  if (style) {
+    const r = style.rank;
+    const bx = W - 132, by = 468;
+    panelChrome(ctx, bx, by, 116, 64, r.color);
+    labelText(ctx, 'STYLE', bx + 10, by + 18, 12, PALETTE.amber, 'left');
+    outlinedText(ctx, r.rank, bx + 58, by + 52, 40, r.color, 'center');
+    labelText(ctx, `×${r.mult.toFixed(2).replace(/0$/, '')}`, bx + 106, by + 18, 13, PALETTE.cream, 'right');
+    ctx.fillStyle = 'rgba(255,243,224,0.14)';
+    ctx.fillRect(bx + 10, by + 56, 96, 5);
+    ctx.fillStyle = r.color;
+    ctx.fillRect(bx + 10, by + 56, 96 * style.frac, 5);
+  }
 
   // ---- boss ribbon / milestone banner (one band, nothing else) ----
   const bossLive = boss && boss.alive;

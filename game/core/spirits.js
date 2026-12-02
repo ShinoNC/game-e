@@ -50,6 +50,7 @@ export class Spirit {
     // pierces bodies, hits for ×2 and pays ×2 score until it stops.
     this.agedShot = false;
     this.killedByAged = false;
+    this.pinballHits = 0; // bodies bowled through this sling flight
     this._angRef = null;
     this._angRefT = 0;
   }

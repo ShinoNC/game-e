@@ -9,6 +9,7 @@ import { TUNING } from './tuning.js';
 import { GameState } from '../core/state.js';
 import { Spirit } from '../core/spirits.js';
 import { NoodleLasso } from '../core/noodles.js';
+import { StyleMeter } from '../core/style.js';
 import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
@@ -157,6 +158,24 @@ export function runSelfTests() {
     for (let i = 0; i < 200 && breaks === 0; i++) b.n.update(DT, 300, 320, 300, 320, [b.s], mods, ev);
     if (breaks !== 1) return `breaks=${breaks}`;
     if (b.s.state !== 'free' || b.n.holding) return 'spirit not freed on snap';
+    return true;
+  });
+
+  // 9. Style meter: points climb C→SS with the right multipliers,
+  //    rank rises are reported once, and idle decay drops the rank.
+  check('style_meter', () => {
+    const st = new StyleMeter();
+    if (st.multiplier !== 1.0 || st.rank.rank !== 'C') return 'starts above C';
+    if (st.add('multiSnag') !== null) return 'rose on 30pts';
+    const rose = st.add('pileDriver'); // 65 → B
+    if (!rose || rose.rank !== 'B' || st.multiplier !== 1.15) return `rank=${st.rank.rank} mult=${st.multiplier}`;
+    st.add('aged'); st.add('aged'); st.add('multiSnag'); // 145 → A
+    if (st.rank.rank !== 'A' || st.multiplier !== 1.3) return `rank=${st.rank.rank}`;
+    for (let i = 0; i < 12; i++) st.add('pileDriver'); // → SS
+    if (st.rank.rank !== 'SS' || st.multiplier !== 2.0) return `rank=${st.rank.rank} mult=${st.multiplier}`;
+    if (st.bestRankIdx !== 4) return 'best rank not tracked';
+    for (let i = 0; i < 60 * 60; i++) st.update(DT); // 60s idle → full decay
+    if (st.points !== 0 || st.rank.rank !== 'C') return `decay left points=${st.points} rank=${st.rank.rank}`;
     return true;
   });
 

@@ -29,6 +29,9 @@ export class NoodleLasso {
     // [agedWindow, 1] fires a piercing ×2 shot; past 1 the spirit
     // tears free and bites. Early slings are safe, greedy ones pay.
     this.tension = 0;
+    this.throwCatches = 0; // catches made by the current throw (MULTI-SNAG)
+    this.whipHits = 0; // free spirits struck by the current swing (PILE-DRIVER)
+    this.pileDriverFired = false;
     this.resetRope(0, 0);
   }
 
@@ -66,12 +69,15 @@ export class NoodleLasso {
     this.goalY = gy;
     this.flyT = 0;
     this.tension = 0;
+    this.throwCatches = 0;
     this.mode = 'flying';
     return true;
   }
 
   startWhip(chefX, chefY) {
     if (!this.holding || this.mode === 'whipping') return false;
+    this.whipHits = 0;
+    this.pileDriverFired = false;
     this.mode = 'whipping';
     this.whipT = this.def.whipTime || 0.38;
     const h = this.held[0];
@@ -97,6 +103,7 @@ export class NoodleLasso {
       s.slungT = 1.1;
       s.spin = 14;
       s.agedShot = aged;
+      s.pinballHits = 0;
       out.push(s);
     }
     this.held = [];
@@ -185,8 +192,11 @@ export class NoodleLasso {
           s.heldBy = this;
           s.heldT = 0;
           this.held.push(s);
+          this.throwCatches += 1;
           events.onSnag?.(s);
           if (s.perfectT > 0) { s.perfectCaught = true; events.onPerfectCatch?.(s); }
+          // MULTI-SNAG: one throw, two catches — RAMEN's party trick
+          if (this.throwCatches === 2) events.onMultiSnag?.(s);
           if (this.held.length >= maxHeld) break;
         }
       }
@@ -225,7 +235,13 @@ export class NoodleLasso {
         if (s.state !== 'free' || s.hp <= 0 || s.whipHitT > 0) continue;
         if (dist(this.tipX, this.tipY, s.x, s.y) < s.radius + 34) {
           s.whipHitT = 0.35;
+          this.whipHits += 1;
           events.onWhipHit?.(s, this.held[0]);
+          // PILE-DRIVER: one swing ploughing through 3+ spirits
+          if (this.whipHits >= 3 && !this.pileDriverFired) {
+            this.pileDriverFired = true;
+            events.onPileDriver?.(this.held[0]);
+          }
         }
       }
       if (this.whipT <= 0) this.mode = this.holding ? 'held' : 'returning';

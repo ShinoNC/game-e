@@ -95,6 +95,7 @@ export class GameState {
     this.serveTarget = 0;
     this.runTips = 0; // tips earned this run (game-over TIPS EARNED)
     this.frenzies = 0; // MIDNIGHT FRENZY activations this run
+    this.styleBest = 'C'; // peak STYLE rank this run (run summary line)
     this.whips = 0; // whip swings this run
     this.nightScores = []; // score banked per cleared night (SCORE BY NIGHT chart)
     this.nightStartScores = []; // score when each night began (chart bars derive from these)

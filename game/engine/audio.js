@@ -194,6 +194,19 @@ export class MusicEngine {
     this._noise(t, 0.16, 0.5, 2400, 2.2);
     this._pluck(196, t + 0.04, 0.3, 0.4, this.sfxGain, true);
   }
+  // STYLE rank-up: a quick pentatonic climb, higher for higher ranks
+  rankUp(rankIdx = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const base = 392 * Math.pow(2, rankIdx / 6);
+    [0, 4, 7, 12].forEach((s, i) => this._pluck(base * Math.pow(2, s / 12), t + i * 0.06, 0.35, 0.28, this.sfxGain));
+  }
+  // KO pitch ladder: each chain step rings one pentatonic note higher
+  koNote(chain) {
+    if (!this.ctx) return;
+    const idx = Math.min(PENTA.length - 1, Math.max(0, chain - 1));
+    this._pluck(BASE * 2 * Math.pow(2, PENTA[idx] / 12), this.ctx.currentTime, 0.22, 0.16, this.sfxGain);
+  }
   hurt() { if (this.ctx) { const t = this.ctx.currentTime; this._pluck(160, t, 0.35, 0.45, this.sfxGain, true); this._noise(t, 0.2, 0.3, 300, 0.7); } }
   bossHit() { if (this.ctx) this._noise(this.ctx.currentTime, 0.12, 0.45, 260, 0.9); }
   fanfare() {

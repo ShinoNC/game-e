@@ -15,6 +15,7 @@ import { Player, ARENA, setDashboardArena, SKINS, CHARM_MEDALS, CHARM_BROTH_BONU
 import { NoodleLasso } from './core/noodles.js';
 import { BrothMeter } from './core/broth.js';
 import { Scoring } from './core/scoring.js';
+import { StyleMeter, STYLE_POINTS } from './core/style.js';
 import { Spirit, spawnSpirit } from './core/spirits.js';
 import { Boss } from './core/boss.js';
 import { NOODLE_DEFS } from './content/noodles-def.js';
@@ -108,6 +109,7 @@ function cycleSkin(dir) {
   audio.snag();
 }
 const scoring = new Scoring();
+const style = new StyleMeter(); // STYLE rank C→SS — skill's score language
 const broth = new BrothMeter();
 const feel = new Feel();
 const particles = new ParticleField();
@@ -173,7 +175,7 @@ function startNight(n) {
   state.snapshotNightStart();
   // no banner, floater or chain from the last fight opens this night
   feel.clear();
-  scoring.reset();
+  scoring.reset(); style.reset();
   waveSpawned = 0;
   spawnT = 0.8;
   pressBufferT = 0;
@@ -223,7 +225,7 @@ function nightFailed() {
     return;
   }
   state.runActive = true;
-  scoring.reset();
+  scoring.reset(); style.reset();
   startNight(n);
   // the fail message rides on the retry intro — a callout fired before
   // startNight was wiped by its feel.clear(), so the reset looked silent
@@ -239,7 +241,7 @@ function nightCleared() {
   // clearing a night relights every lantern and the chef starts the
   // next night at full health (startNight sets hp back to 100)
   state.lives = Math.max(state.lives, 3);
-  scoring.reset();
+  scoring.reset(); style.reset();
   if (state.night === 7 && !state.endless) {
     // dawn reached — the run stays alive on the VICTORY screen: ENTER
     // dives into ENDLESS MIDNIGHT, ESC banks the win (finishRun there)
@@ -260,6 +262,18 @@ function nightCleared() {
 
 // ---------------- combat events ----------------
 
+// One scored skill shot: feed the STYLE meter; a rank rise announces
+// itself (callout + climb + shake) and the run remembers its peak.
+function styleEvent(kind) {
+  const rose = style.add(kind);
+  state.styleBest = ['C', 'B', 'A', 'S', 'SS'][style.bestRankIdx];
+  if (rose) {
+    feel.callout(`STYLE ${rose.rank}!`, `score ×${rose.mult.toFixed(2).replace(/0$/, '')}`, rose.color, 56);
+    audio.rankUp(style.rankIdx);
+    feel.feedback('small');
+  }
+}
+
 const events = {
   onSnag(s) {
     audio.snag();
@@ -268,10 +282,24 @@ const events = {
   },
   onPerfectCatch(s) {
     // caught inside the 120ms window after spawn / a sharp turn —
-    // this spirit pays ×1.5 score when it is served
-    feel.floater(s.x, s.y - 46, 'PERFECT!', '#FFD166', 24);
+    // FRESH CATCH: +250 on the spot, ×1.5 when served, style points
+    state.score += 250;
+    feel.floater(s.x, s.y - 46, 'FRESH CATCH +250', '#FFD166', 24);
     particles.sparks(s.x, s.y, 14, rng, '#FFD166');
     audio.perfect();
+    styleEvent('freshCatch');
+  },
+  onMultiSnag(s) {
+    feel.callout('DOUBLE GRAB! ×2', 'one throw, two spirits', '#57E6C4', 52);
+    particles.sparks(s.x, s.y, 16, rng, '#57E6C4');
+    audio.combo(5);
+    styleEvent('multiSnag');
+  },
+  onPileDriver(s) {
+    if (!s) return;
+    feel.callout('PILE-DRIVER!', 'one swing, three down', '#FF9E4A', 54);
+    audio.combo(8);
+    styleEvent('pileDriver');
   },
   onWrongCatch(s) {
     // wrong noodle: the spirit slips off the rope — same shudder + hint
@@ -313,7 +341,7 @@ const events = {
     let baseScore = s.perfectCaught ? Math.round(s.def.score * 1.5) : s.def.score;
     if (s.agedShot || s.killedByAged) baseScore *= 2;
     s.killedByAged = false;
-    const gained = scoring.onKO(baseScore, state.mods, feel, audio, s.x, s.y);
+    const gained = scoring.onKO(baseScore, state.mods, feel, audio, s.x, s.y, style.multiplier);
     state.score += gained;
     // BEST tracks the live score too — a run that ends without
     // finishRun (quit to title mid-run) must not leave BEST at 0
@@ -584,9 +612,12 @@ function updatePlaying(dt, demo = false) {
       particles.sparks(player.handX, player.handY, 10, rng, '#FFD166');
       feel.feedback('small');
       if (slung[0].agedShot) {
+        // HANG TIME paid off: the greedy hold converts to +400 flat
         audio.aged();
-        feel.floater(slung[0].x, slung[0].y - 40, 'AGED!', '#FFD166', 24);
+        state.score += 400;
+        feel.callout('AGED TO PERFECTION +400', 'held to the brink', '#FFD166', 50);
         particles.sparks(slung[0].x, slung[0].y, 18, rng, '#FFD166');
+        styleEvent('aged');
       }
     }
   }
@@ -649,6 +680,7 @@ function updatePlaying(dt, demo = false) {
   }
   broth.update(dt, player.x, player.y, spirits, events, mods);
   scoring.update(dt);
+  style.update(dt);
 
   // --- spawning
   const aliveCount = spirits.filter((s) => s.hp > 0).length;
@@ -672,6 +704,12 @@ function updatePlaying(dt, demo = false) {
     for (const t of spirits) {
       if (t === s || t.state !== 'free' || t.hp <= 0 || (t.freezeT || 0) > 0) continue;
       if (dist(s.x, s.y, t.x, t.y) < s.radius + t.radius) {
+        // PINBALL: from the second body onward the flight itself scores
+        s.pinballHits += 1;
+        if (s.pinballHits >= 2) {
+          feel.floater(t.x, t.y - 40, `SPIRIT PINBALL +${STYLE_POINTS.pinball}`, '#57E6C4', 18);
+          styleEvent('pinball');
+        }
         // AGED shots hit for ×2 and PIERCE: no bounce off the body,
         // the flight carries through the whole crowd
         if (s.agedShot) t.killedByAged = true;
@@ -817,7 +855,7 @@ function hurtPlayer(reason) {
   }
   player.hurt(feel);
   audio.hurt();
-  scoring.reset();
+  scoring.reset(); style.reset();
   pressBufferT = 0;
   noodle.release();
   announce(`Hurt: ${reason}. Lanterns left: ${state.lives}`);
@@ -867,7 +905,7 @@ function startRun() {
   rng = new Rng(SEED);
   state.seed = SEED;
   state.resetRun();
-  scoring.reset();
+  scoring.reset(); style.reset();
   stains.clear();
   noodleIdx = 0; // every fresh run starts on UDON
   startNight(1);
@@ -888,7 +926,7 @@ function startDaily() {
   state.seed = seed;
   state.resetRun();
   state.mode = 'daily';
-  scoring.reset();
+  scoring.reset(); style.reset();
   stains.clear();
   noodleIdx = 0;
   startNight(1);
@@ -900,7 +938,7 @@ function startBossRush() {
   state.seed = SEED;
   state.resetRun();
   state.mode = 'bossrush';
-  scoring.reset();
+  scoring.reset(); style.reset();
   stains.clear();
   noodleIdx = 0;
   startNight(3);
@@ -1401,7 +1439,7 @@ function render() {
 
   const inGame = [SCREENS.PLAYING, SCREENS.PAUSED, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
   if (inGame && state.dashboard) {
-    drawDashboard(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W }, time);
+    drawDashboard(ctx, { state, scoring, style, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W }, time);
   } else if (inGame) {
     drawHud(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, W }, time);
   }
@@ -1552,6 +1590,7 @@ function step(dt) {
         slurpedTypes: [...state.slurpedTypes],
         bestChain: state.bestChain, koCount: state.koCount, broth: broth.value,
         chain: scoring.chain, mult: scoring.multiplier,
+        stylePoints: style.points, styleRank: style.rankIdx, styleBest: state.styleBest,
         lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
         // the demo fights the real run's leftover spirits and boss — it
         // must never cost a life, end the run, bank a night or change
@@ -1573,6 +1612,7 @@ function step(dt) {
       state.bestChain = book.bestChain;
       state.koCount = book.koCount; broth.value = book.broth;
       scoring.chain = book.chain; scoring.multiplier = book.mult;
+      style.points = book.stylePoints; style.rankIdx = book.styleRank; state.styleBest = book.styleBest;
       state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
       state.lifeTips = book.lifeTips;
       state.lives = book.lives; player.hp = book.hp; state.runActive = book.runActive;
@@ -1712,7 +1752,7 @@ function step(dt) {
       const toTitle = () => {
         state.lastFinishedEntry = null; // the finished run stays in SAVED RUNS
         state.resetRun();
-        scoring.reset();
+        scoring.reset(); style.reset();
         stains.clear();
         spirits = [];
         boss = null;
@@ -1741,7 +1781,7 @@ function step(dt) {
       if (input.takeKey('enter') || clicked) {
         state.lastFinishedEntry = null;
         state.resetRun();
-        scoring.reset();
+        scoring.reset(); style.reset();
         stains.clear();
         noodleIdx = 0;
         startNight(1);
@@ -1761,7 +1801,7 @@ function step(dt) {
         } else {
           state.restoreNightStart();
           state.runActive = true;
-          scoring.reset();
+          scoring.reset(); style.reset();
           stains.clear();
           noodleIdx = 0;
           startNight(state.night);

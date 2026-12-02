@@ -6,7 +6,7 @@ import { TUNING } from '../engine/tuning.js';
 
 export const CALLOUT_LADDER = [
   { at: 3, text: 'SLURP TRIPLE!', sub: 'three in a row' },
-  { at: 5, text: 'SPIRIT PINBALL!', sub: 'they bounce, they fall' },
+  { at: 5, text: 'SLURP STREAK!', sub: 'they bounce, they fall' },
   { at: 8, text: 'NOODLE TORNADO!', sub: 'the rope is a storm' },
   { at: 15, text: 'FULL BOWL!', sub: 'the stall overflows' },
   { at: 25, text: 'MIDNIGHT FRENZY!', sub: 'FEVER — double score' },
@@ -32,12 +32,14 @@ export class Scoring {
     return Math.min(1, this.chain / 25);
   }
 
-  onKO(baseScore, mods, feel, audio, x, y) {
+  onKO(baseScore, mods, feel, audio, x, y, styleMult = 1) {
     this.chain += 1;
     this.chainT = 2 + (mods.chainWindow || 0) + TUNING.chainWindowBonus;
     this.bestChain = Math.max(this.bestChain, this.chain);
     this.multiplier = Math.min(10, 1 + Math.floor(this.chain / 2));
-    let gained = Math.round(baseScore * this.multiplier * mods.scoreMult * (this.fever ? 2 : 1));
+    // the STYLE rank multiplies the whole night's KOs — playing well
+    // is worth more than playing safe, visibly, on every number
+    let gained = Math.round(baseScore * this.multiplier * mods.scoreMult * styleMult * (this.fever ? 2 : 1));
     for (const rung of CALLOUT_LADDER) {
       if (this.chain === rung.at && !this.announced.has(rung.at)) {
         this.announced.add(rung.at);
