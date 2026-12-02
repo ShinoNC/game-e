@@ -59,7 +59,7 @@ function edgeArrow(ctx, from, to, color, time) {
 }
 
 export function drawDashboard(ctx, view, time) {
-  const { state, scoring, style, broth, noodleIdx, boss, spirits, player, W } = view;
+  const { state, scoring, style, broth, noodleIdx, boss, spirits, player, W, nightEvent } = view;
   const nd = nightDef(state.night);
   const alive = spirits.filter((s) => s.hp > 0);
   const anger = Math.min(100, scoring.chain * 5 + alive.length * 2 + (boss ? 6 : 0));
@@ -169,6 +169,18 @@ export function drawDashboard(ctx, view, time) {
     const cx = (W - tw) / 2;
     panelChrome(ctx, cx, 60, tw, 40, PALETTE.amber);
     outlinedText(ctx, banner, W / 2, 94, 44, PALETTE.amber, 'center');
+  }
+
+  // ---- mid-night event banner: name + countdown, one band ---------
+  if (nightEvent && nightEvent.active) {
+    const def = nightEvent.def;
+    const secs = Math.max(0, Math.ceil(nightEvent.t));
+    const label = `${def.name} · ${secs}s`;
+    ctx.font = '700 20px Baloo2, sans-serif';
+    const tw = ctx.measureText(label).width + 36;
+    const by = bossLive ? 104 : 60;
+    panelChrome(ctx, (W - tw) / 2, by, tw, 32, def.color);
+    labelText(ctx, label, W / 2, by + 23, 20, def.color, 'center');
   }
 
   // ---- warning pill: only real danger, one at a time --------------

@@ -16,6 +16,7 @@ import { NoodleLasso } from './core/noodles.js';
 import { BrothMeter } from './core/broth.js';
 import { Scoring } from './core/scoring.js';
 import { StyleMeter, STYLE_POINTS } from './core/style.js';
+import { NightEvent } from './core/events.js';
 import { Spirit, spawnSpirit } from './core/spirits.js';
 import { Boss } from './core/boss.js';
 import { NOODLE_DEFS } from './content/noodles-def.js';
@@ -110,6 +111,7 @@ function cycleSkin(dir) {
 }
 const scoring = new Scoring();
 const style = new StyleMeter(); // STYLE rank C→SS — skill's score language
+const nightEvent = new NightEvent(); // one 45s rhythm-break per night
 const broth = new BrothMeter();
 const feel = new Feel();
 const particles = new ParticleField();
@@ -175,7 +177,7 @@ function startNight(n) {
   state.snapshotNightStart();
   // no banner, floater or chain from the last fight opens this night
   feel.clear();
-  scoring.reset(); style.reset();
+  scoring.reset(); style.reset(); nightEvent.reset();
   waveSpawned = 0;
   spawnT = 0.8;
   pressBufferT = 0;
@@ -359,6 +361,7 @@ const events = {
     // dealt while piercing both carry the ×2
     let baseScore = s.perfectCaught ? Math.round(s.def.score * 1.5) : s.def.score;
     if (s.agedShot || s.killedByAged) baseScore *= 2;
+    if (nightEvent.scoreMult > 1) baseScore *= nightEvent.scoreMult;
     s.killedByAged = false;
     const gained = scoring.onKO(baseScore, state.mods, feel, audio, s.x, s.y, style.multiplier);
     state.score += gained;
@@ -705,13 +708,50 @@ function updatePlaying(dt, demo = false) {
   scoring.update(dt);
   style.update(dt);
 
+  // --- mid-night event: at half the serve quota, one 45s event rolls
+  if (!demo && !nightEvent.fired && state.serveTarget > 0 &&
+      state.servedThisNight >= Math.ceil(state.serveTarget * 0.5)) {
+    const def = nightEvent.trigger(rng);
+    feel.callout(def.name, def.sub, def.color, 54);
+    audio.combo(8);
+    feel.feedback('small');
+  }
+  if (nightEvent.active) {
+    if (nightEvent.id === 'ghostTide' && !nightEvent.tideSpawned) {
+      // a wall of eight spirits rolls in from one edge of the market
+      nightEvent.tideSpawned = true;
+      const side = rng.int(0, 3);
+      const types = nd.roster.map(([t]) => t);
+      for (let i = 0; i < 8; i++) {
+        const type = types[i % types.length];
+        const f = (i + 0.5) / 8;
+        let x, y;
+        if (side === 0) { x = ARENA.left + 12; y = ARENA.top + 30 + f * (ARENA.bottom - ARENA.top - 60); }
+        else if (side === 1) { x = ARENA.right - 12; y = ARENA.top + 30 + f * (ARENA.bottom - ARENA.top - 60); }
+        else if (side === 2) { x = ARENA.left + 40 + f * (ARENA.right - ARENA.left - 80); y = ARENA.top + 12; }
+        else { x = ARENA.left + 40 + f * (ARENA.right - ARENA.left - 80); y = ARENA.bottom - 12; }
+        spirits.push(new Spirit(type, x, y, rng, nd.speedScale));
+      }
+      feel.floater(W / 2, 150, 'THE TIDE IS HERE', '#57E6C4', 24);
+    }
+    if (nightEvent.id === 'hungryHour') {
+      // every spirit on the floor swells fat and slow — once each
+      for (const s of spirits) {
+        if (s.hp > 0 && !s.hungry) { s.hungry = true; s.radius *= 1.4; s.speed *= 0.7; }
+      }
+    }
+  }
+  nightEvent.update(dt);
+
   // --- spawning
   const aliveCount = spirits.filter((s) => s.hp > 0).length;
   if (spawnQueue.length && aliveCount < nd.maxAlive) {
     spawnT -= dt;
     if (spawnT <= 0) {
-      spawnT = nd.spawnEvery * rng.range(0.75, 1.25) * TUNING.spawnIntervalScale;
-      spirits.push(spawnSpirit(spawnQueue.shift(), rng, nd.speedScale));
+      spawnT = nd.spawnEvery * rng.range(0.75, 1.25) * TUNING.spawnIntervalScale * nightEvent.spawnMult;
+      const born = spawnSpirit(spawnQueue.shift(), rng, nd.speedScale);
+      if (nightEvent.active && nightEvent.id === 'hungryHour') { born.hungry = true; born.radius *= 1.4; born.speed *= 0.7; }
+      spirits.push(born);
       waveSpawned++;
     }
   }
@@ -1465,7 +1505,7 @@ function render() {
 
   const inGame = [SCREENS.PLAYING, SCREENS.PAUSED, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
   if (inGame && state.dashboard) {
-    drawDashboard(ctx, { state, scoring, style, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W }, time);
+    drawDashboard(ctx, { state, scoring, style, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W, nightEvent }, time);
   } else if (inGame) {
     drawHud(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, W }, time);
   }
@@ -1571,7 +1611,7 @@ function step(dt) {
   particles.update(dt);
   camera.update(dt, player.x, player.y);
   audio.update(rng);
-  const sdt = dt * feel.timeScale;
+  const sdt = dt * feel.timeScale * nightEvent.timeFactor;
   // total run time counts the whole run (play, intros, drafting) — not
   // just combat seconds — so GAME OVER TIME matches the clock.
   if (state.runActive && [SCREENS.PLAYING, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO, SCREENS.DRAFT].includes(state.screen)) {
@@ -1618,6 +1658,7 @@ function step(dt) {
         chain: scoring.chain, mult: scoring.multiplier,
         stylePoints: style.points, styleRank: style.rankIdx, styleBest: state.styleBest,
         heat: scoring.heat, heatT: scoring.heatT, feverT: scoring.feverT,
+        evId: nightEvent.id, evT: nightEvent.t, evFired: nightEvent.fired, evTide: nightEvent.tideSpawned,
         lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
         // the demo fights the real run's leftover spirits and boss — it
         // must never cost a life, end the run, bank a night or change
@@ -1641,6 +1682,7 @@ function step(dt) {
       scoring.chain = book.chain; scoring.multiplier = book.mult;
       style.points = book.stylePoints; style.rankIdx = book.styleRank; state.styleBest = book.styleBest;
       scoring.heat = book.heat; scoring.heatT = book.heatT; scoring.feverT = book.feverT;
+      nightEvent.id = book.evId; nightEvent.t = book.evT; nightEvent.fired = book.evFired; nightEvent.tideSpawned = book.evTide;
       state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
       state.lifeTips = book.lifeTips;
       state.lives = book.lives; player.hp = book.hp; state.runActive = book.runActive;

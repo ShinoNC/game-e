@@ -11,6 +11,7 @@ import { Spirit } from '../core/spirits.js';
 import { NoodleLasso } from '../core/noodles.js';
 import { StyleMeter } from '../core/style.js';
 import { Scoring } from '../core/scoring.js';
+import { NightEvent, NIGHT_EVENTS } from '../core/events.js';
 import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
@@ -194,6 +195,24 @@ export function runSelfTests() {
     if (sc.heatActive) return 'heat never cooled';
     // fever is the ×3 summit at chain 25, 10 seconds long
     if (sc.feverDur !== 10) return `feverDur=${sc.feverDur}`;
+    return true;
+  });
+
+  // 11. Night events: one seeded roll per night, 45s, multipliers and
+  //     the still-hour time factor follow the table, then it ends.
+  check('night_events', () => {
+    const ev = new NightEvent();
+    if (ev.active || ev.scoreMult !== 1 || ev.spawnMult !== 1 || ev.timeFactor !== 1) return 'not idle at birth';
+    const def = ev.trigger(new Rng(20261202));
+    if (!ev.active || !ev.fired || ev.t !== 45) return `t=${ev.t}`;
+    if (!NIGHT_EVENTS[ev.id] || def !== NIGHT_EVENTS[ev.id]) return 'def mismatch';
+    if (ev.id === 'hungryHour' && ev.scoreMult !== 3) return 'hungry mult';
+    if (ev.id === 'lanternRush' && ev.spawnMult !== 0.5) return 'rush spawn';
+    if (ev.id === 'stillHour' && ev.timeFactor !== 0.6) return 'still factor';
+    for (let i = 0; i < 60 * 46; i++) ev.update(DT);
+    if (ev.active || ev.id !== null) return 'event never ended';
+    ev.reset();
+    if (ev.fired) return 'reset kept fired';
     return true;
   });
 
