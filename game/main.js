@@ -1,8 +1,10 @@
 // MIDNIGHT SLURP — main loop and game orchestration.
 // Fixed 60Hz timestep, seeded RNG: the same seed + inputs replay exactly.
-// ?shot=play|draft|boss|end&seed=N stages deterministic screenshots.
+// ?shot=play|fever|title|draft|boss|end&seed=N stages deterministic screenshots.
 
 import { Rng, clamp, dist } from './engine/rng.js';
+import { TUNING, loadTuning, installTuningHook } from './engine/tuning.js';
+import { runSelfTests } from './engine/selftest.js';
 import { Input } from './engine/input.js';
 import { ParticleField, spawnChainBurst } from './engine/particles.js';
 import { Feel } from './engine/feel.js';
@@ -157,6 +159,7 @@ function startBoss() {
   const nd = nightDef(state.night);
   boss = new Boss(nd.boss, 512, 220);
   state.go(SCREENS.BOSS_INTRO);
+  audio.duck(-4, 0.8);
   audio.fanfare();
   announce(`Boss: ${bossDef(nd.boss).name}`);
 }
@@ -174,13 +177,26 @@ function nightFailed() {
   const target = state.serveTarget;
   audio.hurt();
   state.restoreNightStart();
+  // A failed night costs a lantern: the retry restores score, tips and
+  // recipes from the night-start snapshot, but never the life — so a
+  // chef who serves nobody loses the run for real instead of looping
+  // the same night forever.
+  state.lives -= 1;
+  if (state.lives <= 0) {
+    state.finishRun(false);
+    input.clearLatches();
+    state.go(SCREENS.GAMEOVER);
+    audio.gameOver();
+    announce('Game over. The stall closes.');
+    return;
+  }
   state.runActive = true;
   scoring.reset();
   startNight(n);
   // the fail message rides on the retry intro — a callout fired before
   // startNight was wiped by its feel.clear() (and callouts don't draw
   // under the dashboard), so the reset looked silent
-  state.introNote = `NOT ENOUGH SERVED — serve ${target} spirits before dawn. The night starts over.`;
+  state.introNote = `NOT ENOUGH SERVED — serve ${target} spirits before dawn. The failed night costs a lantern (${state.lives} left).`;
   announce(`Night ${n} failed: serve ${target} spirits`);
 }
 
@@ -235,7 +251,8 @@ const events = {
     const d = dist(player.x, player.y, s.x, s.y) || 1;
     s.x += ((s.x - player.x) / d) * kb * 0.06;
     s.y += ((s.y - player.y) / d) * kb * 0.06;
-    feel.hitStop(0.03);
+    // medium tier: chef + victim hold for 55ms, the market plays on
+    feel.feedback('medium', { freeze: [player, s] });
   },
   onKO(s, source) {
     state.spiritsSlurped += 1;
@@ -256,7 +273,7 @@ const events = {
     feel.floater(s.x, s.y - 42, `SERVED +${tipGain} TIPS`, '#FFD166', 16);
     state.bestChain = Math.max(state.bestChain, scoring.bestChain);
     state.lifeBestChain = Math.max(state.lifeBestChain, scoring.bestChain);
-    broth.gain(7);
+    broth.gain(7 * TUNING.brothGainScale);
     spawnChainBurst(particles, s.x, s.y, scoring.chain, rng);
     stains.spirit(s.x, s.y, rng);
     if (s.def.behaviour === 'splitter' && !s.isWisplet) {
@@ -296,10 +313,14 @@ const events = {
   onTrail(s) {
     projectiles.push({ x: s.x, y: s.y + 8, vx: 0, vy: 0, r: 12, kind: 'fire', life: 1.6, ground: true });
   },
+  onBossAim(b) {
+    // the charge telegraph is up — duck the music so the warning reads
+    audio.duck(-4, 0.7);
+  },
   onBossPhase(b, ph) {
     feel.callout(ph.name, b.def.name, '#FF5A3C', 56);
-    feel.addShake(8);
-    particles.burst(b.x, b.y, 40, '#FFD166', 300, 0.7, 3, rng);
+    feel.feedback('heavy', { x: b.x, y: b.y, color: '#FFD166', field: particles, rng });
+    audio.duck(-5, 0.9);
     audio.bossHit();
   },
   onBossSpit(b, ux, uy) {
@@ -334,7 +355,7 @@ const events = {
     spirits.push(new Spirit(type, b.x + rng.range(-90, 90), b.y + rng.range(-30, 60), rng, 1.1));
   },
   onBossCharge(b) {
-    feel.addShake(4);
+    feel.feedback('small');
     particles.steam(b.x, b.y + 20, 6, rng);
   },
   onBossKO(b) {
@@ -342,8 +363,8 @@ const events = {
     state.score += Math.round(b.def.score * state.mods.scoreMult);
     if (state.score > state.bestScore) state.bestScore = state.score;
     feel.callout('BOSS SLURPED!', b.def.name, '#FFD166', 68);
-    feel.hitStop(0.18);
-    feel.addShake(16);
+    // heavy tier: 100ms hold on the chef (the boss is gone), full trauma
+    feel.feedback('heavy', { freeze: [player] });
     particles.burst(b.x, b.y, 90, '#FFD166', 420, 1, 3.4, rng);
     particles.burst(b.x, b.y, 50, '#57E6C4', 320, 0.8, 3, rng);
     stains.spirit(b.x, b.y, rng);
@@ -376,10 +397,11 @@ function damageSpirit(s, amount, source, noodleId) {
     resistFeedback(s);
     return;
   }
-  const landed = s.damage(amount, events, source, noodleId);
+  const amt = amount > 0 ? Math.max(1, Math.round(amount * TUNING.dmgScale)) : amount;
+  const landed = s.damage(amt, events, source, noodleId);
   // every landed hit shows its number, so a working counter reads at once
-  if (landed && amount > 0) {
-    feel.floater(s.x, s.y - s.radius - 44, `-${amount}`, '#FFF3E0', 14);
+  if (landed && amt > 0) {
+    feel.floater(s.x, s.y - s.radius - 44, `-${amt}`, '#FFF3E0', 14);
   }
 }
 
@@ -429,12 +451,18 @@ function updatePlaying(dt, demo = false) {
     }
   }
 
-  player.update(dt, input, mods, feel, particles, rng);
+  // per-pair hit-stop: a frozen chef stands still while the rest of
+  // the market keeps simulating
+  const playerFrozen = (player.freezeT || 0) > 0;
+  if (playerFrozen) player.freezeT -= dt;
+  else player.update(dt, input, mods, feel, particles, rng);
 
   // gravity flip in THE LAST ORDER's final phase pulls the chef upward
   if (gravityFlip) player.y = clamp(player.y - 46 * dt, ARENA.top + player.radius, ARENA.bottom - player.radius);
 
-  // --- noodle actions
+  // --- noodle actions (frozen with the chef during hit-stop; latched
+  // clicks wait in the input queue, so the freeze buffers input)
+  if (!playerFrozen) {
   // A click is buffered while the noodle is flying, returning or whipping,
   // then fires as a throw or whip the moment it can act — rapid clicks
   // and clicks during the noodle's busy window are never swallowed.
@@ -463,7 +491,7 @@ function updatePlaying(dt, demo = false) {
       audio.sling();
       // a sling reads different from a whip: burst + shake at release
       particles.sparks(player.handX, player.handY, 10, rng, '#FFD166');
-      feel.addShake(2);
+      feel.feedback('small');
     }
   }
   if (right) {
@@ -506,9 +534,10 @@ function updatePlaying(dt, demo = false) {
   if (input.takeKey(' ') && broth.trySplash(mods)) {
     audio.splash();
     particles.droplets(player.x, player.y, 26, rng);
-    feel.addShake(3);
+    feel.feedback('small');
   }
   noodle.update(dt, player.handX, player.handY, player.x, player.y, spirits, mods, events);
+  }
   broth.update(dt, player.x, player.y, spirits, events, mods);
   scoring.update(dt);
 
@@ -517,30 +546,34 @@ function updatePlaying(dt, demo = false) {
   if (spawnQueue.length && aliveCount < nd.maxAlive) {
     spawnT -= dt;
     if (spawnT <= 0) {
-      spawnT = nd.spawnEvery * rng.range(0.75, 1.25);
+      spawnT = nd.spawnEvery * rng.range(0.75, 1.25) * TUNING.spawnIntervalScale;
       spirits.push(spawnSpirit(spawnQueue.shift(), rng, nd.speedScale));
       waveSpawned++;
     }
   }
 
-  // --- spirits
-  for (const s of spirits) s.update(dt, player, rng, events, mods);
+  // --- spirits (frozen victims hold their pose)
+  for (const s of spirits) {
+    if ((s.freezeT || 0) > 0) { s.freezeT -= dt; continue; }
+    s.update(dt, player, rng, events, mods);
+  }
   // slung pinball collisions
   for (const s of spirits) {
-    if (s.state !== 'slung' || s.hp <= 0) continue;
+    if (s.state !== 'slung' || s.hp <= 0 || (s.freezeT || 0) > 0) continue;
     for (const t of spirits) {
-      if (t === s || t.state !== 'free' || t.hp <= 0) continue;
+      if (t === s || t.state !== 'free' || t.hp <= 0 || (t.freezeT || 0) > 0) continue;
       if (dist(s.x, s.y, t.x, t.y) < s.radius + t.radius) {
         damageSpirit(t, 2, 'slung-hit');
         damageSpirit(s, 1, 'slung-hit');
         particles.sparks(t.x, t.y, 10, rng);
-        feel.hitStop(0.04);
+        // medium tier: both bodies hold, everything else plays on
+        feel.feedback('medium', { freeze: [s, t] });
         const d = dist(s.x, s.y, t.x, t.y) || 1;
         s.vx = ((s.x - t.x) / d) * 420;
         s.vy = ((s.y - t.y) / d) * 420;
       }
     }
-    if (boss && boss.alive && dist(s.x, s.y, boss.x, boss.y) < s.radius + boss.radius) {
+    if (boss && boss.alive && (boss.freezeT || 0) <= 0 && dist(s.x, s.y, boss.x, boss.y) < s.radius + boss.radius) {
       boss.damage(3, mods, events);
       damageSpirit(s, 1, 'slung-hit');
       particles.sparks(boss.x, boss.y, 12, rng, '#FFD166');
@@ -560,12 +593,12 @@ function updatePlaying(dt, demo = false) {
     }
   }
   // whip can strike the boss
-  if (boss && boss.alive && noodle.mode === 'whipping' && dist(noodle.tipX, noodle.tipY, boss.x, boss.y) < boss.radius + 36) {
+  if (boss && boss.alive && (boss.freezeT || 0) <= 0 && noodle.mode === 'whipping' && dist(noodle.tipX, noodle.tipY, boss.x, boss.y) < boss.radius + 36) {
     if (!boss.whipHitT || boss.whipHitT <= 0) {
       boss.whipHitT = 0.35;
       boss.damage(noodle.def.whipDamage + mods.whipDamage, mods, events);
       audio.bossHit();
-      feel.hitStop(0.05);
+      feel.feedback('medium', { freeze: [player, boss] });
     }
   }
   if (boss && boss.whipHitT > 0) boss.whipHitT -= dt;
@@ -577,7 +610,8 @@ function updatePlaying(dt, demo = false) {
 
   // --- boss
   if (boss && boss.alive) {
-    boss.update(dt, player, rng, events, mods);
+    if ((boss.freezeT || 0) > 0) boss.freezeT -= dt;
+    else boss.update(dt, player, rng, events, mods);
     gravityFlip = boss.gravityFlip;
   }
 
@@ -938,6 +972,97 @@ function stageShot(name) {
     // just crossed, with its +2,400 right underneath
     feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 48, rot: -0.07, x: 350, y: 252, life: 1.15, maxLife: 1.15 });
     feel.floater(350, 286, '+2,400', '#FFC24A', 22);
+  } else if (name === 'fever') {
+    // second gameplay phase: night 7 under FEVER with THE LAST ORDER
+    // in its gravity phase — a different night, a different boss, a
+    // different noodle and the fever vignette shot 1 never shows
+    startNight(7);
+    state.go(SCREENS.PLAYING);
+    state.dashboard = true;
+    stageRun();
+    state.nightTime = 96; // DAWN IN 01:24
+    // MIDNIGHT FRENZY: chain 25 → MULT ×10 (cap) and FEVER lit
+    scoring.chain = 25;
+    scoring.multiplier = 10;
+    scoring.chainT = 1.9;
+    scoring.feverT = 5.2;
+    scoring.lastMilestone = 'MIDNIGHT FRENZY';
+    scoring.lastMilestoneAt = 25;
+    player.x = 640; player.y = 380;
+    for (let i = 0; i < 30; i++) updatePlaying(1 / 60, true);
+    noodleIdx = 3;
+    noodle.setDef(NOODLE_DEFS[3]); // CELLOPHANE chains lightning
+    const held = new Spirit('wisp', 560, 330, rng, 1.35);
+    held.state = 'held'; held.bornT = 2;
+    spirits.push(held);
+    noodle.mode = 'held';
+    noodle.held = [held];
+    noodle.tipX = 560; noodle.tipY = 330;
+    // THE LAST ORDER in phase 3 (NO DESSERT, gravity): hp 30/120,
+    // parked low-left so the FRENZY callout never covers it
+    boss = new Boss('order', 280, 340);
+    boss.hp = 30;
+    boss.phase = 2;
+    // phantom mid-aim at the chef — the charge telegraph on screen
+    const phantom = new Spirit('phantom', 470, 290, rng, 1.35);
+    phantom.bornT = 2;
+    phantom.chargeState = 'aim';
+    phantom.chargeT = 0.18;
+    const pdx = player.x - phantom.x, pdy = player.y - phantom.y;
+    const pd = Math.hypot(pdx, pdy) || 1;
+    phantom.chargeVX = pdx / pd; phantom.chargeVY = pdy / pd;
+    spirits.push(phantom);
+    // night-7 roster crowd + chili ground fire burning on the street
+    const crowdPos = [[180, 440], [820, 300], [900, 430], [780, 470], [200, 230], [880, 240]];
+    const crowd = [['bao'], ['serpent'], ['chili'], ['brute'], ['serpent'], ['bao']].map(([t], i) => {
+      const s = new Spirit(t, crowdPos[i][0], crowdPos[i][1], rng, 1.35);
+      s.bornT = 2;
+      spirits.push(s);
+      return s;
+    });
+    projectiles.push(
+      { x: 700, y: 470, vx: 0, vy: 0, r: 12, kind: 'fire', life: 6, ground: true },
+      { x: 760, y: 455, vx: 0, vy: 0, r: 12, kind: 'fire', life: 6, ground: true },
+      { x: 820, y: 480, vx: 0, vy: 0, r: 12, kind: 'fire', life: 6, ground: true },
+    );
+    broth.value = 88;
+    broth.splashT = 0.3; broth.splashR = 130; // broth ring mid-splash
+    waveSpawned = 15; waveTotal = nightTotalSpirits(7);
+    for (let i = 0; i < 12; i++) particles.sparks(560, 330, 3, rng, '#C48CFF');
+    for (let i = 0; i < 5; i++) updatePlaying(1 / 60, true);
+    stageRun();
+    // night-7 run numbers: six nights survived, one lantern lost, the
+    // score on its way to the 128,450 finish of the game-over shot
+    state.score = 119300;
+    state.tips = 2540;
+    state.nightsSurvived = 6;
+    state.lives = 2;
+    state.servedThisNight = 11;
+    state.serveTarget = 12; // ceil(19 × 0.6)
+    state.spiritsSlurped = 58;
+    state.bestChain = 25;
+    state.bossesBeaten = 2;
+    scoring.chain = 25;
+    scoring.multiplier = 10;
+    scoring.feverT = 5.2;
+    scoring.lastMilestone = 'MIDNIGHT FRENZY';
+    scoring.lastMilestoneAt = 25;
+    broth.value = 88;
+    broth.splashT = 0.3; broth.splashR = 130;
+    player.hp = 46; // HEARTS 49%
+    state.hitThisNight = true;
+    // re-pin the staged crowd after the freeze steps
+    player.x = 640; player.y = 380;
+    held.x = 560; held.y = 330;
+    noodle.mode = 'held';
+    noodle.tipX = 560; noodle.tipY = 330;
+    boss.x = 280; boss.y = 340; boss.hp = 30; boss.phase = 2;
+    phantom.x = 470; phantom.y = 290;
+    phantom.chargeState = 'aim'; phantom.chargeT = 0.18;
+    crowd.forEach((s, i) => { s.x = crowdPos[i][0]; s.y = crowdPos[i][1]; });
+    state.nightTime = 96;
+    feel.callouts.push({ text: 'MIDNIGHT FRENZY!', sub: '', color: '#FFD166', outline: '#E63946', size: 54, rot: -0.06, x: 545, y: 245, life: 1.15, maxLife: 1.15 });
+    feel.floater(545, 281, '+3,600', '#FFC24A', 22);
   } else if (name === 'title') {
     state.menuSel = 0; // NEW RUN
     state.bestScore = 96200;
@@ -1180,7 +1305,6 @@ function step(dt) {
   particles.update(dt);
   camera.update(dt, player.x, player.y);
   audio.update(rng);
-  if (feel.frozen) { input.holdTick(dt); return; }
   const sdt = dt * feel.timeScale;
   // total run time counts the whole run (play, intros, drafting) — not
   // just combat seconds — so GAME OVER TIME matches the clock.
@@ -1406,10 +1530,20 @@ function step(dt) {
 window.addEventListener('pointerdown', () => audio.ensure(), { once: true });
 window.addEventListener('keydown', () => audio.ensure(), { once: true });
 
+// live balance knobs + boot invariants. Staged shots skip the tuning
+// fetch so every screenshot renders at shipped balance, deterministically.
+installTuningHook();
+if (!SHOT) loadTuning();
+const selfTests = runSelfTests();
+console.log('[selftest]', Object.entries(selfTests).map(([k, v]) => `${k}: ${v.pass ? 'PASS' : 'FAIL — ' + v.detail}`).join(' · '));
+
 // debug/test hook: lets automated playtests read live state and drive the
 // same event paths a player triggers (no effect on gameplay or output).
 window.__slurp = {
   state, scoring, broth, player, events,
+  runSelfTests,
+  tuning: TUNING,
+  step, startRun,
   get spirits() { return spirits; },
   get boss() { return boss; },
   get noodle() { return noodle; },

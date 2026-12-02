@@ -2,6 +2,7 @@
 // sticky slow from Mochi Blobs, and the hand the noodle hangs from.
 
 import { clamp } from '../engine/rng.js';
+import { TUNING } from '../engine/tuning.js';
 
 export const ARENA = { left: 46, right: 978, top: 150, bottom: 532 };
 
@@ -27,6 +28,7 @@ export class Player {
     this.iframes = 0;
     this.slowT = 0;
     this.hurtT = 0;
+    this.freezeT = 0; // per-pair hit-stop timer (feel.feedback)
     this.walkPhase = 0;
     this.drawScale = 1; // visual size only; collision uses radius
     this.handX = this.x + 16;
@@ -39,7 +41,7 @@ export class Player {
     const ax = input.axisX();
     const ay = input.axisY();
     const slow = this.slowT > 0 ? 0.45 : 1;
-    const sp = this.speed * slow * (this.dashT > 0 ? 3.1 : 1);
+    const sp = this.speed * TUNING.playerSpeedScale * slow * (this.dashT > 0 ? 3.1 : 1);
     const len = Math.hypot(ax, ay) || 1;
     this.vx = (ax / len) * sp * (ax || ay ? 1 : 0);
     this.vy = (ay / len) * sp * (ax || ay ? 1 : 0);
@@ -60,7 +62,7 @@ export class Player {
       this.dashCd = 1.1 * mods.dashCd;
       this.iframes = Math.max(this.iframes, 0.3);
       particles.steam(this.x, this.y + 10, 8, rng);
-      feel.addShake(1.5);
+      feel.feedback('small');
     }
     // hand follows the mouse side of the body
     const mx = input.mouseX - this.x;
@@ -72,7 +74,7 @@ export class Player {
     this.hurtT = 0.45;
     this.iframes = 1.5;
     feel.flash('#E63946', 0.18);
-    feel.addShake(9);
+    feel.feedback('medium');
   }
 
   draw(ctx, time, fever) {

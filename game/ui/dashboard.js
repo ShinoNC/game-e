@@ -43,17 +43,21 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 0, W, 44);
   ctx.fillStyle = PALETTE.amber;
   ctx.fillRect(0, 44, W, 2);
-  outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 16, 34, 26, PALETTE.cream, 'left');
-  // dawn countdown carries the wordmark so every shot is branded
+  const nightText = `NIGHT ${state.night}/7 · ${nd.name}`;
+  outlinedText(ctx, nightText, 16, 34, 26, PALETTE.cream, 'left');
+  // dawn countdown carries the wordmark so every shot is branded; its
+  // x follows the measured night label so the 24px timer never collides
   const dawnText = `DAWN IN ${state.dawnIn()}`;
-  labelText(ctx, dawnText, 330, 30, 18, PALETTE.jade, 'left');
-  ctx.font = '700 18px Baloo2, sans-serif';
-  labelText(ctx, ' · MIDNIGHT SLURP', 330 + ctx.measureText(dawnText).width, 30, 16, PALETTE.cream, 'left');
+  ctx.font = '26px BebasNeue, sans-serif';
+  const dawnX = 16 + ctx.measureText(nightText).width + 18;
+  labelText(ctx, dawnText, dawnX, 33, 24, PALETTE.jade, 'left');
+  ctx.font = '700 24px Baloo2, sans-serif';
+  labelText(ctx, ' · MIDNIGHT SLURP', dawnX + ctx.measureText(dawnText).width, 30, 16, PALETTE.cream, 'left');
   ctx.font = '26px BebasNeue, sans-serif';
   const scoreText = formatScore(state.score);
   const scoreW = ctx.measureText(scoreText).width;
-  outlinedText(ctx, scoreText, 680, 36, 26, PALETTE.cream, 'center');
-  labelText(ctx, 'SCORE', 680 - scoreW / 2 - 10, 34, 16, PALETTE.amber, 'right');
+  outlinedText(ctx, scoreText, 700, 36, 26, PALETTE.cream, 'center');
+  labelText(ctx, 'SCORE', 700 - scoreW / 2 - 10, 34, 16, PALETTE.amber, 'right');
   labelText(ctx, `LIVES ×${state.lives}`, 900, 31, 16, PALETTE.cream, 'right');
   for (let i = 0; i < Math.min(4, Math.max(3, state.lives)); i++) drawLanternLife(ctx, 912 + i * 36, 22, i < state.lives);
 

@@ -2,6 +2,7 @@
 // Phases switch at HP thresholds; each phase names its attack on the HUD.
 
 import { clamp } from '../engine/rng.js';
+import { TUNING } from '../engine/tuning.js';
 import { bossDef, bossPhaseAt } from '../content/bosses.js';
 import { ARENA } from './player.js';
 
@@ -25,6 +26,7 @@ export class Boss {
     this.koed = false;
     this.chargeT = 0;
     this.chargeVX = 0; this.chargeVY = 0;
+    this.freezeT = 0; // per-pair hit-stop timer (feel.feedback)
   }
 
   get alive() { return this.hp > 0; }
@@ -51,7 +53,7 @@ export class Boss {
       this.chargeT -= dt;
       if (this.chargeState === 'stalk') {
         this.vx = ux * sp; this.vy = uy * sp;
-        if (this.chargeT <= 0 && d < 460) { this.chargeState = 'aim'; this.chargeT = 0.6; }
+        if (this.chargeT <= 0 && d < 460) { this.chargeState = 'aim'; this.chargeT = 0.6; events.onBossAim?.(this); }
       } else if (this.chargeState === 'aim') {
         this.vx = 0; this.vy = 0;
         this.chargeVX = ux; this.chargeVY = uy;
@@ -83,7 +85,7 @@ export class Boss {
 
   damage(amount, mods, events) {
     if (this.koed) return; // onBossKO fires exactly once, however many hits land together
-    this.hp -= amount * mods.bossDamage;
+    this.hp -= amount * mods.bossDamage * TUNING.dmgScale;
     this.hitFlash = 0.14;
     if (this.hp <= 0) {
       this.koed = true;

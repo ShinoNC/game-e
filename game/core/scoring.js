@@ -2,6 +2,8 @@
 // A KO inside the chain window grows the chain; the multiplier pays for
 // risk, and the callout ladder is the game's loudest voice.
 
+import { TUNING } from '../engine/tuning.js';
+
 export const CALLOUT_LADDER = [
   { at: 3, text: 'SLURP TRIPLE!', sub: 'three in a row' },
   { at: 5, text: 'SPIRIT PINBALL!', sub: 'they bounce, they fall' },
@@ -32,7 +34,7 @@ export class Scoring {
 
   onKO(baseScore, mods, feel, audio, x, y) {
     this.chain += 1;
-    this.chainT = 2 + (mods.chainWindow || 0);
+    this.chainT = 2 + (mods.chainWindow || 0) + TUNING.chainWindowBonus;
     this.bestChain = Math.max(this.bestChain, this.chain);
     this.multiplier = Math.min(10, 1 + Math.floor(this.chain / 2));
     let gained = Math.round(baseScore * this.multiplier * mods.scoreMult * (this.fever ? 2 : 1));

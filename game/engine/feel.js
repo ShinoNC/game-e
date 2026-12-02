@@ -1,11 +1,24 @@
-// engine/feel.js — game feel: hit-stop, screen shake, flash, slow-mo and
-// floating score text. Everything here is presentation only; the sim stays
-// deterministic because feel timers run on the same fixed tick.
+// engine/feel.js — game feel: tiered feedback (trauma, per-pair
+// hit-stop, particles), screen shake, flash, slow-mo and floating
+// score text. One feedback(tier) call drives every juice moment so
+// small/medium/heavy hits always read the same. Presentation only;
+// the sim stays deterministic because feel timers run on the same
+// fixed tick and shake draws from the seeded rng.
+
+import { TUNING } from './tuning.js';
+
+// The three feedback tiers, with the numbers every call site shares:
+// trauma on a 0–1 scale (shake pixels = trauma × 22), hit-stop in
+// seconds applied to the attacker + victim only, particle counts.
+export const FEEDBACK_TIERS = {
+  small:  { trauma: 0.12, hitStop: 0,     particles: 2 },
+  medium: { trauma: 0.35, hitStop: 0.055, particles: 9 },
+  heavy:  { trauma: 0.70, hitStop: 0.100, particles: 19 },
+};
 
 export class Feel {
   constructor() {
-    this.hitStopT = 0;
-    this.shake = 0;
+    this.trauma = 0; // 0–1 camera trauma; shake px = trauma × 22
     this.shakeX = 0;
     this.shakeY = 0;
     this.flashT = 0;
@@ -21,21 +34,35 @@ export class Feel {
   clear() {
     this.floaters = [];
     this.callouts = [];
-    this.shake = 0;
+    this.trauma = 0;
     this.shakeX = 0;
     this.shakeY = 0;
     this.flashT = 0;
-    this.hitStopT = 0;
     this.slowT = 0;
   }
 
-  hitStop(seconds) { this.hitStopT = Math.max(this.hitStopT, seconds); }
-  addShake(amount) { this.shake = Math.min(22, this.shake + amount); }
+  // The one juice entry point. tier: 'small' | 'medium' | 'heavy'.
+  // opts: x/y + color + field + rng spawn the tier's particle burst;
+  // freeze lists the attacker + victim entities to hold for the tier's
+  // hit-stop (the rest of the sim keeps running); shake:false skips
+  // the trauma add for moments that only want the freeze or burst.
+  feedback(tier, { x, y, color = '#FFD166', field = null, rng = null, freeze = [], shake = true } = {}) {
+    const t = FEEDBACK_TIERS[tier] || FEEDBACK_TIERS.small;
+    if (shake) this.trauma = Math.min(1, this.trauma + t.trauma);
+    const hs = t.hitStop * TUNING.hitStopScale;
+    if (hs > 0) {
+      for (const e of freeze) if (e) e.freezeT = Math.max(e.freezeT || 0, hs);
+    }
+    if (field && rng && x !== undefined) field.sparks(x, y, t.particles, rng, color);
+  }
+
+  // Legacy pixel shake, kept for call sites that only want a nudge:
+  // 22px of old shake is a full trauma bar.
+  addShake(amount) { this.trauma = Math.min(1, this.trauma + amount / 22); }
   flash(color, seconds = 0.12) { this.flashColor = color; this.flashT = seconds; }
   slowMo(scale, seconds) { this.slowScale = scale; this.slowT = seconds; }
 
   get timeScale() { return this.slowT > 0 ? this.slowScale : 1; }
-  get frozen() { return this.hitStopT > 0; }
 
   floater(x, y, text, color = '#FFF3E0', size = 22) {
     this.floaters.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9, vy: -64 });
@@ -48,13 +75,13 @@ export class Feel {
   }
 
   update(dt, rng) {
-    if (this.hitStopT > 0) this.hitStopT -= dt;
     if (this.flashT > 0) this.flashT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
-    this.shake *= Math.pow(0.0015, dt);
-    if (this.shake < 0.15) this.shake = 0;
-    this.shakeX = this.shake ? (rng.next() * 2 - 1) * this.shake : 0;
-    this.shakeY = this.shake ? (rng.next() * 2 - 1) * this.shake : 0;
+    this.trauma *= Math.pow(0.0015, dt);
+    if (this.trauma < 0.007) this.trauma = 0;
+    const shakePx = this.trauma * 22 * TUNING.shakeScale;
+    this.shakeX = shakePx ? (rng.next() * 2 - 1) * shakePx : 0;
+    this.shakeY = shakePx ? (rng.next() * 2 - 1) * shakePx : 0;
     for (let i = this.floaters.length - 1; i >= 0; i--) {
       const f = this.floaters[i];
       f.life -= dt;
@@ -119,5 +146,3 @@ export class Feel {
     ctx.globalAlpha = 1;
   }
 }
-
-export function hitStop(feel, seconds) { feel.hitStop(seconds); }

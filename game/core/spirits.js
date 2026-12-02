@@ -2,6 +2,7 @@
 // physics, damage and drawing. Defs live in content/spirits.js.
 
 import { clamp, dist } from '../engine/rng.js';
+import { TUNING } from '../engine/tuning.js';
 import { spiritDef } from '../content/spirits.js';
 import { noodleById } from '../content/noodles-def.js';
 import { ARENA } from './player.js';
@@ -19,7 +20,8 @@ export class Spirit {
     this.hp = def.hp;
     this.maxHp = def.hp;
     this.radius = def.radius;
-    this.speed = def.speed * speedScale * rng.range(0.9, 1.1);
+    this.speed = def.speed * speedScale * TUNING.spiritSpeedScale * rng.range(0.9, 1.1);
+    this.freezeT = 0; // per-pair hit-stop timer (feel.feedback)
     this.state = 'free'; // free | held | slung
     this.heldBy = null;
     this.heldT = 0;
@@ -171,6 +173,54 @@ export class Spirit {
     ctx.save();
     ctx.translate(x, y);
     if (this.state === 'slung') ctx.rotate(time * this.spin);
+    // charge telegraph (phantom charger, aim state): drawn first so it
+    // never covers the actor — a dashed lane toward the chef, a solid
+    // fill that grows with aim progress, chevrons at the lane's end and
+    // a ring around the spirit that shrinks as the charge nears.
+    if (this.chargeState === 'aim' && this.state === 'free') {
+      const prog = Math.max(0, Math.min(1, 1 - this.chargeT / 0.45));
+      const lane = 240;
+      const x0 = this.chargeVX * r * 0.8, y0 = this.chargeVY * r * 0.8;
+      const x1 = this.chargeVX * lane, y1 = this.chargeVY * lane;
+      ctx.strokeStyle = 'rgba(230,57,70,0.45)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 7]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // progress fill along the lane
+      ctx.strokeStyle = 'rgba(230,57,70,0.9)';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + (x1 - x0) * prog, y0 + (y1 - y0) * prog);
+      ctx.stroke();
+      // chevrons at the lane end, pointing along the charge
+      const ang = Math.atan2(this.chargeVY, this.chargeVX);
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(ang);
+      ctx.strokeStyle = 'rgba(230,57,70,0.9)';
+      ctx.lineWidth = 3;
+      for (const off of [0, -12]) {
+        ctx.beginPath();
+        ctx.moveTo(off + 6, -7);
+        ctx.lineTo(off + 13, 0);
+        ctx.lineTo(off + 6, 7);
+        ctx.stroke();
+      }
+      ctx.restore();
+      // shrinking ring: wide when the aim starts, tight at launch
+      const ringR = r * (2.4 - 1.15 * prog);
+      ctx.strokeStyle = 'rgba(230,57,70,0.7)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // counter ring under spirits that carry no number badge: jade when
     // the equipped noodle can catch it, grey when it would resist
     if (opts.ring) {
@@ -389,16 +439,6 @@ export class Spirit {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(counter.key, 0, by + 1);
-    }
-    if (this.chargeState === 'aim') {
-      ctx.strokeStyle = 'rgba(230,57,70,0.8)';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(this.chargeVX * 240, this.chargeVY * 240);
-      ctx.stroke();
-      ctx.setLineDash([]);
     }
     ctx.restore();
   }
