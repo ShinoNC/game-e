@@ -5,8 +5,11 @@
 // { checkName: { pass, detail } } for every invariant.
 
 import { Rng } from './rng.js';
+import { TUNING } from './tuning.js';
 import { GameState } from '../core/state.js';
 import { Spirit } from '../core/spirits.js';
+import { NoodleLasso } from '../core/noodles.js';
+import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
 import { nightDef, nightTotalSpirits } from '../content/nights.js';
@@ -120,6 +123,41 @@ export function runSelfTests() {
     const entry = st.recentRuns[0];
     return (entry && entry.pct === 100 && entry.result === 'DAWN!')
       || `entry=${JSON.stringify(entry)}`;
+  });
+
+  // 8. Tension rope: strain climbs while holding, the AGED window
+  //    opens at agedWindow, an aged sling marks the spirit, and past
+  //    100% the rope snaps (break event, spirit freed).
+  check('tension_rope', () => {
+    const rng = new Rng(11);
+    const mods = { catchRadius: 1, reach: 1, slingSpeed: 1 };
+    const mkHeld = () => {
+      const s = new Spirit('bao', 400, 320, rng, 1);
+      s.state = 'held';
+      const n = new NoodleLasso(noodleById('udon'));
+      n.mode = 'held';
+      n.held = [s];
+      n.tipX = s.x; n.tipY = s.y;
+      return { s, n };
+    };
+    // strain climbs and the window opens on schedule
+    const a = mkHeld();
+    let breaks = 0;
+    const ev = { onTensionBreak: () => { breaks += 1; } };
+    for (let i = 0; i < 30; i++) a.n.update(DT, 300, 320, 300, 320, [a.s], mods, ev);
+    if (!(a.n.tension > 0.15 && a.n.tension < TUNING.agedWindow)) return `tension=${a.n.tension.toFixed(2)} after 0.5s`;
+    if (a.n.agedReady) return 'aged window opened early';
+    for (let i = 0; i < 90 && !a.n.agedReady; i++) a.n.update(DT, 300, 320, 300, 320, [a.s], mods, ev);
+    if (!a.n.agedReady) return `aged window never opened (tension=${a.n.tension.toFixed(2)})`;
+    const out = a.n.sling(300, 320, 700, 320, mods);
+    if (!(out.length === 1 && out[0].agedShot === true && out[0].state === 'slung')) return 'aged sling not marked';
+    if (a.n.tension !== 0) return 'tension not reset after sling';
+    // greedy hold snaps the rope and frees the spirit
+    const b = mkHeld();
+    for (let i = 0; i < 200 && breaks === 0; i++) b.n.update(DT, 300, 320, 300, 320, [b.s], mods, ev);
+    if (breaks !== 1) return `breaks=${breaks}`;
+    if (b.s.state !== 'free' || b.n.holding) return 'spirit not freed on snap';
+    return true;
   });
 
   return results;

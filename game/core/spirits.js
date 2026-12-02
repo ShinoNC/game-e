@@ -46,6 +46,10 @@ export class Spirit {
     // inside the window pays ×1.5 score — the skill shot of the game.
     this.perfectT = 0.12;
     this.perfectCaught = false;
+    // AGED shot (tension rope): a spirit slung from the aged window
+    // pierces bodies, hits for ×2 and pays ×2 score until it stops.
+    this.agedShot = false;
+    this.killedByAged = false;
     this._angRef = null;
     this._angRefT = 0;
   }
@@ -81,6 +85,7 @@ export class Spirit {
       if (this.slungT <= 0 || Math.hypot(this.vx, this.vy) < 60) {
         this.state = 'free';
         this.vx = 0; this.vy = 0;
+        this.agedShot = false; // the aged charge burns out with the flight
       }
       return;
     }

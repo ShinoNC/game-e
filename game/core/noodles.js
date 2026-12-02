@@ -4,6 +4,7 @@
 // heavy spirit in. This is the whole game in one class.
 
 import { clamp, dist } from '../engine/rng.js';
+import { TUNING } from '../engine/tuning.js';
 import { ARENA } from './player.js';
 import { traceRoughCircle, inkStroke, roughLine, wob } from '../engine/ink.js';
 
@@ -23,6 +24,11 @@ export class NoodleLasso {
     this.whipAngle = 0;
     this.whipDir = 1;
     this.charge = 0;
+    // TENSION: while a spirit rides the rope the strand strains —
+    // tension climbs toward 1 (snap). Slinging inside the AGED window
+    // [agedWindow, 1] fires a piercing ×2 shot; past 1 the spirit
+    // tears free and bites. Early slings are safe, greedy ones pay.
+    this.tension = 0;
     this.resetRope(0, 0);
   }
 
@@ -59,6 +65,7 @@ export class NoodleLasso {
     this.goalX = gx;
     this.goalY = gy;
     this.flyT = 0;
+    this.tension = 0;
     this.mode = 'flying';
     return true;
   }
@@ -73,10 +80,15 @@ export class NoodleLasso {
     return true;
   }
 
+  // True while the strain sits inside the AGED window — the greedy
+  // sling zone: ×2 damage, ×2 score, piercing (no bounce off bodies).
+  get agedReady() { return this.holding && this.tension >= TUNING.agedWindow && this.tension <= 1; }
+
   sling(chefX, chefY, tx, ty, mods) {
     if (!this.holding) return [];
     const d = dist(chefX, chefY, tx, ty) || 1;
-    const speed = 780 * mods.slingSpeed;
+    const aged = this.agedReady;
+    const speed = 780 * mods.slingSpeed * (aged ? 1.25 : 1);
     const out = [];
     for (const s of this.held) {
       s.state = 'slung';
@@ -84,9 +96,11 @@ export class NoodleLasso {
       s.vy = ((ty - chefY) / d) * speed;
       s.slungT = 1.1;
       s.spin = 14;
+      s.agedShot = aged;
       out.push(s);
     }
     this.held = [];
+    this.tension = 0;
     this.mode = 'returning';
     return out;
   }
@@ -94,6 +108,7 @@ export class NoodleLasso {
   release() {
     for (const s of this.held) { s.state = 'free'; s.heldBy = null; }
     this.held = [];
+    this.tension = 0;
     this.mode = 'returning';
   }
 
@@ -103,6 +118,23 @@ export class NoodleLasso {
     if (this.held.some((s) => s.hp <= 0)) {
       this.held = this.held.filter((s) => s.hp > 0);
       if (!this.held.length && this.mode === 'held') this.mode = 'returning';
+    }
+    // TENSION climbs while anything rides the rope (held or whipping).
+    // Past 1 the strand snaps: every held spirit tears free and the
+    // first one bites (onTensionBreak — main.js turns it into damage
+    // and a combo reset). The rope only strains while it holds.
+    if (this.holding && (this.mode === 'held' || this.mode === 'whipping')) {
+      this.tension += dt * TUNING.tensionRate;
+      if (this.tension > 1) {
+        const freed = [...this.held];
+        for (const s of freed) { s.state = 'free'; s.heldBy = null; s.heldT = 0; }
+        this.held = [];
+        this.tension = 0;
+        this.mode = 'returning';
+        if (freed[0]) events.onTensionBreak?.(freed[0]);
+      }
+    } else if (!this.holding) {
+      this.tension = 0;
     }
     // RAMEN's double grip: while one spirit rides the rope, the tip can
     // snag a second one it sweeps through (held or whipping). The
@@ -265,9 +297,12 @@ export class NoodleLasso {
     // hand-inked rope: every verlet point is nudged by the noise field
     // so the strand wobbles like a drawn line, and the body is stroked
     // twice (soft pass under firm pass) like a hand going over it
+    // the strand shudders harder as tension climbs — a rope about to
+    // snap reads at a glance, before the gauge is even checked
+    const strain = this.holding ? this.tension : 0;
     const jpts = this.points.map((p, i) => {
       if (i === 0 || i === this.points.length - 1) return p;
-      const [wx, wy] = wob(p.x, p.y, 1.6, 92 + i);
+      const [wx, wy] = wob(p.x, p.y, 1.6 + strain * 4.5, 92 + i);
       return { x: wx, y: wy };
     });
     const trace = (pts) => {
@@ -307,6 +342,41 @@ export class NoodleLasso {
     const sr = (this.def.thickness + 7) * spark;
     roughLine(ctx, this.tipX - sr, this.tipY, this.tipX + sr, this.tipY, { color: 'rgba(255,243,224,0.9)', width: 2, salt: 94 });
     roughLine(ctx, this.tipX, this.tipY - sr, this.tipX, this.tipY + sr, { color: 'rgba(255,243,224,0.9)', width: 2, salt: 95 });
+    // TENSION gauge: an arc around the held spirit — jade while safe,
+    // amber inside the AGED window, vermillion flashing near the snap.
+    // The window's start tick is marked so the gamble is readable.
+    if (this.holding && this.held[0]) {
+      const h = this.held[0];
+      const gr = h.radius + 14;
+      const frac = Math.min(1, this.tension);
+      const aged = this.agedReady;
+      const col = aged ? '#FFD166' : frac > 0.85 ? '#FF5A3C' : '#57E6C4';
+      ctx.globalAlpha = frac > 0.85 && !aged ? 0.55 + 0.45 * Math.sin(time * 16) : 0.95;
+      ctx.strokeStyle = 'rgba(8,6,18,0.8)';
+      ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(h.x, h.y, gr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, gr, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+      ctx.stroke();
+      // aged-window tick
+      const ta = -Math.PI / 2 + TUNING.agedWindow * Math.PI * 2;
+      ctx.strokeStyle = '#FFF3E0';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(h.x + Math.cos(ta) * (gr - 6), h.y + Math.sin(ta) * (gr - 6));
+      ctx.lineTo(h.x + Math.cos(ta) * (gr + 6), h.y + Math.sin(ta) * (gr + 6));
+      ctx.stroke();
+      if (aged) {
+        ctx.fillStyle = '#FFD166';
+        ctx.font = '700 15px SlurpSans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('AGED!', h.x, h.y - gr - 8);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
 }

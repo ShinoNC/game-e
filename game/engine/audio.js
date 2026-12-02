@@ -174,6 +174,26 @@ export class MusicEngine {
     this._pluck(1174, t, 0.3, 0.32, this.sfxGain);
     this._pluck(1568, t + 0.05, 0.38, 0.26, this.sfxGain);
   }
+  // Tension rope: a short rising tick while a spirit strains the strand
+  // (freq climbs 300→920Hz with the gauge), a bright ding when the AGED
+  // window opens, and a snap + bite when the rope breaks past 100%.
+  tensionTick(frac) {
+    if (!this.ctx) return;
+    this._pluck(300 + frac * 620, this.ctx.currentTime, 0.09, 0.10 + frac * 0.10, this.sfxGain);
+  }
+  aged() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._pluck(880, t, 0.22, 0.3, this.sfxGain);
+    this._pluck(1318, t + 0.05, 0.3, 0.26, this.sfxGain);
+    this._noise(t, 0.18, 0.25, 1800, 1.6);
+  }
+  snapBreak() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._noise(t, 0.16, 0.5, 2400, 2.2);
+    this._pluck(196, t + 0.04, 0.3, 0.4, this.sfxGain, true);
+  }
   hurt() { if (this.ctx) { const t = this.ctx.currentTime; this._pluck(160, t, 0.35, 0.45, this.sfxGain, true); this._noise(t, 0.2, 0.3, 300, 0.7); } }
   bossHit() { if (this.ctx) this._noise(this.ctx.currentTime, 0.12, 0.45, 260, 0.9); }
   fanfare() {

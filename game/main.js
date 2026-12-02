@@ -130,6 +130,8 @@ let time = 0;
 let attractT = 0;
 let gravityFlip = false;
 let pressBufferT = 0; // seconds a click stays buffered while the noodle is busy
+let tensionTickT = 0; // cadence for the rope-strain audio ticks
+let wasAged = false; // AGED window edge detector (one ding per entry)
 
 const statusEl = document.getElementById('status');
 function announce(msg) { if (statusEl) statusEl.textContent = msg; }
@@ -281,6 +283,15 @@ const events = {
     feel.floater(s.x, s.y - 30, 'SLIPPED! USE RAMEN', '#7FE3FF', 16);
     particles.sparks(s.x, s.y, 6, rng, '#7FE3FF');
   },
+  onTensionBreak(s) {
+    // the rope strained past 100%: the spirit tears free and bites —
+    // damage + combo reset ride the normal hurt path
+    if (state.screen !== SCREENS.PLAYING) return; // title demo never bites
+    feel.floater(s.x, s.y - 34, 'SNAPPED!', '#FF5A3C', 22);
+    particles.sparks(s.x, s.y, 16, rng, '#FF5A3C');
+    audio.snapBreak();
+    if (!player.invulnerable) hurtPlayer('bitten by a snapped spirit');
+  },
   onWhipHit(s) {
     audio.whip();
     applyWhipDamage(s);
@@ -297,7 +308,11 @@ const events = {
     state.servedThisNight += 1;
     state.lifeSlurped += 1;
     state.koCount += 1;
-    const baseScore = s.perfectCaught ? Math.round(s.def.score * 1.5) : s.def.score;
+    // AGED shots pay double: the aged spirit's own KO and any KO it
+    // dealt while piercing both carry the ×2
+    let baseScore = s.perfectCaught ? Math.round(s.def.score * 1.5) : s.def.score;
+    if (s.agedShot || s.killedByAged) baseScore *= 2;
+    s.killedByAged = false;
     const gained = scoring.onKO(baseScore, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
     // BEST tracks the live score too — a run that ends without
@@ -338,8 +353,10 @@ const events = {
   onWallBounce(s) {
     particles.sparks(s.x, s.y, 6, rng);
     // a slung spirit smacking a wall always takes the hit — armored
-    // brutes crack for 2, everything else for 1 (HOW TO PLAY's pinball)
-    damageSpirit(s, s.def.behaviour === 'armored' ? 2 : 1, 'wall');
+    // brutes crack for 2, everything else for 1 (HOW TO PLAY's pinball).
+    // An AGED shot cracks twice as hard.
+    const base = s.def.behaviour === 'armored' ? 2 : 1;
+    damageSpirit(s, s.agedShot ? base * 2 : base, 'wall');
   },
   onSplashHit(s, dmg) {
     damageSpirit(s, dmg, 'splash');
@@ -566,7 +583,25 @@ function updatePlaying(dt, demo = false) {
       // a sling reads different from a whip: burst + shake at release
       particles.sparks(player.handX, player.handY, 10, rng, '#FFD166');
       feel.feedback('small');
+      if (slung[0].agedShot) {
+        audio.aged();
+        feel.floater(slung[0].x, slung[0].y - 40, 'AGED!', '#FFD166', 24);
+        particles.sparks(slung[0].x, slung[0].y, 18, rng, '#FFD166');
+      }
     }
+  }
+  // tension strain audio: rising ticks while holding, one ding the
+  // moment the AGED window opens
+  if (noodle.holding) {
+    tensionTickT -= dt;
+    if (tensionTickT <= 0) {
+      tensionTickT = 0.16;
+      audio.tensionTick(noodle.tension);
+    }
+    if (noodle.agedReady && !wasAged) audio.aged();
+    wasAged = noodle.agedReady;
+  } else {
+    wasAged = false;
   }
   if (right) {
     if (noodle.holding && noodle.mode !== 'whipping') {
@@ -637,14 +672,19 @@ function updatePlaying(dt, demo = false) {
     for (const t of spirits) {
       if (t === s || t.state !== 'free' || t.hp <= 0 || (t.freezeT || 0) > 0) continue;
       if (dist(s.x, s.y, t.x, t.y) < s.radius + t.radius) {
-        damageSpirit(t, 2, 'slung-hit');
+        // AGED shots hit for ×2 and PIERCE: no bounce off the body,
+        // the flight carries through the whole crowd
+        if (s.agedShot) t.killedByAged = true;
+        damageSpirit(t, s.agedShot ? 4 : 2, 'slung-hit');
         damageSpirit(s, 1, 'slung-hit');
         particles.sparks(t.x, t.y, 10, rng);
         // medium tier: both bodies hold, everything else plays on
         feel.feedback('medium', { freeze: [s, t] });
-        const d = dist(s.x, s.y, t.x, t.y) || 1;
-        s.vx = ((s.x - t.x) / d) * 420;
-        s.vy = ((s.y - t.y) / d) * 420;
+        if (!s.agedShot) {
+          const d = dist(s.x, s.y, t.x, t.y) || 1;
+          s.vx = ((s.x - t.x) / d) * 420;
+          s.vy = ((s.y - t.y) / d) * 420;
+        }
       }
     }
     if (boss && boss.alive && (boss.freezeT || 0) <= 0 && dist(s.x, s.y, boss.x, boss.y) < s.radius + boss.radius) {

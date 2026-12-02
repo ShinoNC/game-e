@@ -13,6 +13,8 @@ export const TUNING = {
   spiritSpeedScale: 1,   // spirit move speed multiplier
   chainWindowBonus: 0,   // extra seconds on the chain window
   brothGainScale: 1,     // broth meter gain multiplier
+  tensionRate: 0.45,     // tension gained per second while holding a spirit (breaks at 1)
+  agedWindow: 0.7,       // tension fraction where the AGED window opens (closes at 1)
 };
 
 // Fetch tuning.json once (same directory tree as this module). Any
