@@ -1273,7 +1273,7 @@ function stageShot(name) {
     boss.hp = 56; boss.phase = 1;
     // park the held pair right of the callout's sky band, rope held
     // steady (not mid-whip) so the frozen frame is exact: the callout
-    // owns x155–545, y215–255 with no sprite under it
+    // owns x135–565, y165–200 in open sky above the chef's head
     noodle.mode = 'held';
     noodle.tipX = 630; noodle.tipY = 320;
     held1.x = 630; held1.y = 320;
@@ -1281,8 +1281,8 @@ function stageShot(name) {
     // the one big juice callout, frozen mid-pop under the ribbon, left
     // of centre in open sky — the same NOODLE TORNADO rung the chain
     // just crossed, with its +2,400 right underneath
-    feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 48, rot: -0.07, x: 350, y: 252, life: 1.15, maxLife: 1.15 });
-    feel.floater(350, 286, '+2,400', '#FFC24A', 22);
+    feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 48, rot: -0.07, x: 350, y: 200, life: 1.15, maxLife: 1.15 });
+    feel.floater(350, 234, '+2,400', '#FFC24A', 22);
   } else if (name === 'fever') {
     // second gameplay phase: night 7 under FEVER with THE LAST ORDER
     // in its gravity phase — a different night, a different boss, a
@@ -1372,8 +1372,8 @@ function stageShot(name) {
     phantom.chargeState = 'aim'; phantom.chargeT = 0.18;
     crowd.forEach((s, i) => { s.x = crowdPos[i][0]; s.y = crowdPos[i][1]; });
     state.nightTime = 96;
-    feel.callouts.push({ text: 'MIDNIGHT FRENZY!', sub: '', color: '#FFD166', outline: '#E63946', size: 54, rot: -0.06, x: 545, y: 245, life: 1.15, maxLife: 1.15 });
-    feel.floater(545, 281, '+3,600', '#FFC24A', 22);
+    feel.callouts.push({ text: 'MIDNIGHT FRENZY!', sub: '', color: '#FFD166', outline: '#E63946', size: 54, rot: -0.06, x: 545, y: 228, life: 1.15, maxLife: 1.15 });
+    feel.floater(545, 264, '+3,600', '#FFC24A', 22);
   } else if (name === 'title') {
     state.menuSel = 0; // NEW RUN
     state.bestScore = 96200;
