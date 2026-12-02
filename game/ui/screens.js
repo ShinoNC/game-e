@@ -432,11 +432,11 @@ export function drawHowTo(ctx, W, H) {
   outlinedText(ctx, 'HOW TO SLURP', W / 2, 84, 48, PALETTE.lanternHot, 'center', 6);
   const rows = [
     ['WASD', 'Move the chef around the market'],
-    ['CLICK', 'Throw the living noodle — snags the first ghost it touches'],
-    ['CLICK AGAIN', 'WHIP the caught ghost — the sweep hits everything'],
+    ['CLICK', 'Throw the noodle — only the counter noodle (badge №) catches'],
+    ['CLICK AGAIN', 'WHIP the caught ghost — wrong noodle only shoves it'],
     ['HOLD + RELEASE', 'SLING the ghost like a pinball — walls and fire hurt it'],
     ['RIGHT-CLICK', 'REEL a heavy ghost toward you (risky, rewarding)'],
-    ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane (GUIDE)'],
+    ['1 – 4', "Swap noodle — wrong noodle can't catch, match the badge №"],
     ['SPACE', 'BROTH SPLASH — golden ring that slows and scalds'],
     ['SHIFT', 'Steam dash — brief invulnerability'],
     ['ESC', 'Pause menu (progress is kept)'],
@@ -473,7 +473,7 @@ export function drawGuide(ctx, W, H) {
     labelText(ctx, `${n.name} — ${n.tag}`, 86, y - 4, 17, PALETTE.cream, 'left');
     labelText(ctx, n.desc, 86, y + 15, 14, PALETTE.amber, 'left');
   });
-  labelText(ctx, 'Wrong noodle = whip damage −1 — the badge pulses. Slings always hit.', 52, 314, 14, PALETTE.jade, 'left');
+  labelText(ctx, "Wrong noodle can't catch — match the badge number. It shudders, the badge pulses, zero damage.", 52, 314, 14, PALETTE.jade, 'left');
   // right: the nine spirits and their counters
   panelChrome(ctx, 504, 86, 488, 240, PALETTE.jade, 'THE NINE SPIRITS — COUNTER NOODLE');
   Object.values(SPIRIT_TYPES).forEach((s, i) => {
@@ -491,12 +491,12 @@ export function drawGuide(ctx, W, H) {
   // bottom: how counters play
   panelChrome(ctx, 32, 342, 960, 210, PALETTE.amber, 'HOW COUNTERS PLAY');
   const lines = [
-    '• The badge above a spirit shows its counter noodle key — switch with 1–4 before you whip.',
+    '• The badge above a spirit shows its counter noodle key — switch with 1–4 before you throw.',
     '• UDON (1): slow and short, but DMG 3 and a huge knockback. The only whip that cracks the Bun Brute.',
     '• SOMEN (2): the longest, fastest throw — reaches Teapot Imps first and catches the fast Skewer Serpent.',
     '• RAMEN (3): wide catch, holds TWO spirits. The fast, slippery Soda Spirit only stays held in RAMEN curls.',
     '• CELLOPHANE (4): every snag and whip arcs lightning to nearby spirits — made for crowds and Wisps.',
-    '• Broth splash (SPACE) and pinball slings damage everything — your fallback when the counter is out of reach.',
+    '• Broth splash (SPACE) slows every spirit, but only spirits weak to your current noodle take damage. Wrong-noodle slings only shove.',
   ];
   lines.forEach((line, i) => {
     labelText(ctx, line, 52, 392 + i * 26, 15, PALETTE.cream, 'left');

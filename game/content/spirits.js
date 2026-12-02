@@ -1,8 +1,8 @@
 // content/spirits.js — the nine hungry spirits of the night market.
 // Each type is one behaviour: speed, bulk, score value and its trick.
-// Every spirit is weak to exactly one noodle (weakTo): the counter noodle
-// deals full whip damage, any other noodle deals one less (min 0; the
-// spirit shudders and its counter badge pulses). Fast spirits are hard
+// Every spirit is weak to exactly one noodle (weakTo): only the counter
+// noodle can hurt it — any other noodle deals zero damage (the spirit
+// shudders and its counter badge pulses). Fast spirits are hard
 // to catch without SOMEN; the slippery
 // Soda Spirit slides off every noodle except RAMEN's curls.
 
@@ -10,7 +10,7 @@ export const SPIRIT_TYPES = {
   bao: {
     id: 'bao', name: 'Bao Bao', hp: 5, speed: 42, radius: 26, score: 150,
     color: '#F6E7C8', behaviour: 'drift', weakTo: 'udon',
-    desc: 'Slow bun tank. Only heavy UDON hits crack it fast.',
+    desc: 'Slow bun tank. Only UDON can hurt it.',
   },
   teapot: {
     id: 'teapot', name: 'Teapot Imp', hp: 3, speed: 58, radius: 20, score: 200,
@@ -50,7 +50,7 @@ export const SPIRIT_TYPES = {
   brute: {
     id: 'brute', name: 'Bun Brute', hp: 6, speed: 38, radius: 30, score: 400,
     color: '#E8C98A', behaviour: 'armored', weakTo: 'udon',
-    desc: 'Armored bun. Only UDON whips or a wall-sling crack it.',
+    desc: 'Armored bun. Only UDON cracks it — whip or wall-sling.',
   },
 };
 

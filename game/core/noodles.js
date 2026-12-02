@@ -116,6 +116,12 @@ export class NoodleLasso {
         if (s.state !== 'free' || s.hp <= 0) continue;
         const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
         if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
+          // counter rule: a wrong noodle cannot catch at all — the spirit
+          // slips off the rope and the tip flies on (feedback via event)
+          if (s.def.weakTo && s.def.weakTo !== def.id) {
+            events.onWrongCatch?.(s);
+            continue;
+          }
           s.state = 'held';
           s.heldBy = this;
           s.heldT = 0;

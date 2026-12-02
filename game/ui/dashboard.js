@@ -263,7 +263,7 @@ export function drawDashboard(ctx, view, time) {
   ctx.textAlign = 'left';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText('①–④ = mì khắc chế — switch with 1–4', 24, 626);
+  ctx.fillText("①–④ = mì khắc chế — wrong noodle can't catch", 24, 626);
   ctx.shadowBlur = 0;
   labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2 + 60, 626, 14, 'rgba(255,243,224,0.7)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');

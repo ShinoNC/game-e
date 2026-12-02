@@ -133,7 +133,7 @@ export function drawHud(ctx, g, time) {
   ctx.textAlign = 'center';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.9)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText('①–④ = mì khắc chế — switch with 1–4', W / 2, 556);
+  ctx.fillText("①–④ = mì khắc chế — wrong noodle can't catch", W / 2, 556);
   ctx.shadowBlur = 0;
   // control hint, small, above the bottom bars
   ctx.globalAlpha = 0.75;

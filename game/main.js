@@ -205,6 +205,12 @@ const events = {
     particles.sparks(s.x, s.y, 8, rng);
     if (noodle.def.special === 'lightning') chainLightning(s, 1);
   },
+  onWrongCatch(s) {
+    // wrong noodle: the spirit slips off the rope — same shudder + hint
+    // feedback as a resisted hit, no text label
+    if (s.resistT > 0.2) return; // tip still crossing it — one flash per pass
+    resistFeedback(s);
+  },
   onSlip(s) {
     feel.floater(s.x, s.y - 30, 'SLIPPED! USE RAMEN', '#7FE3FF', 16);
     particles.sparks(s.x, s.y, 6, rng, '#7FE3FF');
@@ -332,11 +338,30 @@ const events = {
   },
 };
 
+// Shared wrong-noodle feedback: the spirit shudders, its counter badge
+// pulses, and the HUD hint lights up in the counter noodle's colour.
+function resistFeedback(s) {
+  const counter = NOODLE_DEFS.find((n) => n.id === s.def.weakTo);
+  s.resistT = 0.35;
+  s.hitFlash = Math.max(s.hitFlash, 0.2);
+  particles.sparks(s.x, s.y, 5, rng, counter.glow);
+  state.counterHintT = 1.4;
+  state.counterHintColor = counter.glow;
+}
+
 function damageSpirit(s, amount, source, noodleId) {
   if (s.hp <= 0) return;
+  // Counter rule: only the spirit's counter noodle can hurt it. A wrong
+  // noodle — whip, sling, wall bounce, splash or lightning — deals zero
+  // damage: the spirit shudders, its badge pulses and the HUD hint lights
+  // up in the counter colour, but its HP does not move.
+  const effNoodle = noodleId ?? noodle.def.id;
+  if (s.def.weakTo && effNoodle !== s.def.weakTo) {
+    resistFeedback(s);
+    return;
+  }
   const landed = s.damage(amount, events, source, noodleId);
-  // every landed hit shows its number — a resisted whip reads 2 where the
-  // counter reads 3, so the wrong noodle is visible without a text label
+  // every landed hit shows its number, so a working counter reads at once
   if (landed && amount > 0) {
     feel.floater(s.x, s.y - s.radius - 44, `-${amount}`, '#FFF3E0', 14);
   }
@@ -350,16 +375,9 @@ function damageSpirit(s, amount, source, noodleId) {
 // noodle's colour and the HUD counter hint lights up — the badge
 // number (NOODLE RACK 1–4) already says which noodle to switch to.
 function applyWhipDamage(s) {
-  let dmg = noodle.def.whipDamage + state.mods.whipDamage;
-  if (s.def.weakTo && s.def.weakTo !== noodle.def.id) {
-    dmg = Math.max(0, dmg - 1);
-    const counter = NOODLE_DEFS.find((n) => n.id === s.def.weakTo);
-    s.resistT = 0.35;
-    s.hitFlash = Math.max(s.hitFlash, 0.2);
-    particles.sparks(s.x, s.y, 5, rng, counter.glow);
-    state.counterHintT = 1.4;
-    state.counterHintColor = counter.glow;
-  }
+  // full whip damage on paper — damageSpirit's counter gate zeroes it
+  // (with shudder + hint feedback) when this noodle is not the counter
+  const dmg = noodle.def.whipDamage + state.mods.whipDamage;
   if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
 }
 
@@ -371,8 +389,8 @@ function chainLightning(from, dmg) {
     .sort((a, b) => dist(from.x, from.y, a.x, a.y) - dist(from.x, from.y, b.x, b.y))
     .slice(0, 3);
   for (const t of targets) {
-    particles.sparks(t.x, t.y, 6, rng, '#7FE3FF');
-    feel.floater(t.x, t.y - 26, '⚡', '#7FE3FF', 18);
+    particles.sparks(t.x, t.y, 6, rng, noodle.def.glow);
+    feel.floater(t.x, t.y - 26, '⚡', noodle.def.glow, 18);
     damageSpirit(t, dmg, 'lightning');
   }
   if (targets.length) audio.snap?.();
@@ -445,10 +463,12 @@ function updatePlaying(dt, demo = false) {
       const h = noodle.held[0];
       if (h) feel.floater(h.x, h.y - 32, 'REELED!', '#FFD166', 16);
     } else if (!noodle.holding) {
-      // Reel the nearest free spirit to whip range beside the chef.
+      // Reel the nearest free spirit this noodle can actually catch —
+      // reeling a wrong-counter spirit only sets up a throw that slips.
       let best = null, bd = 1e9;
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0) continue;
+        if (s.def.weakTo && s.def.weakTo !== noodle.def.id) continue;
         const d = dist(player.x, player.y, s.x, s.y);
         if (d < bd) { bd = d; best = s; }
       }
