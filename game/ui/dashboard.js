@@ -182,15 +182,16 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, `PHASE ${boss.phase + 1}`, bx + bw - 12, by + 20, 16, PALETTE.amber, 'right');
   }
 
-  // Bà Tám's quote box — the lantern keeper's warning for this boss,
-  // pinned to the left edge under the panels during boss fights
+  // Granny Tam's quote box — the lantern keeper's warning for this boss,
+  // pinned to the bottom-left above the NOODLE RACK band during boss
+  // fights, clear of the chef and the noodle action
   if (bossLive && boss.def.tip) {
-    const qx = 16, qy = 248, qw = 264, qh = 86;
+    const qx = 16, qy = 366, qw = 264, qh = 88;
     panelChrome(ctx, qx, qy, qw, qh, PALETTE.jade);
     ctx.font = '700 13px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.amber;
     ctx.textAlign = 'left';
-    ctx.fillText('BÀ TÁM · LANTERN KEEPER', qx + 14, qy + 24);
+    ctx.fillText('GRANNY TAM · LANTERN KEEPER', qx + 14, qy + 24);
     ctx.font = '700 14px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.cream;
     const words = `“${boss.def.tip}”`.split(' ');
@@ -263,7 +264,7 @@ export function drawDashboard(ctx, view, time) {
   ctx.textAlign = 'left';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText("①–④ = mì khắc chế — wrong noodle can't catch", 24, 626);
+  ctx.fillText("①–④ = counter noodle — wrong noodle can't catch", 24, 626);
   ctx.shadowBlur = 0;
   labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2 + 60, 626, 14, 'rgba(255,243,224,0.7)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');

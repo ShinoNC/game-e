@@ -29,7 +29,7 @@ export function menuItemRect(i) {
   return { x: 48, y: 320 + i * 26, w: 304, h: 22 };
 }
 
-// The title hero: the same Chef Bún sprite as gameplay, posed on the
+// The title hero: the same Chef Bun sprite as gameplay, posed on the
 // stall roof mid-throw, noodle hand extended toward the giant bowl.
 const heroChef = new Player();
 heroChef.x = 472;

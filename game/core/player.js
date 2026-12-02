@@ -76,8 +76,8 @@ export class Player {
   }
 
   draw(ctx, time, fever) {
-    // CHEF BÚN — 96px tall at drawScale 1 (gameplay runs 1.3 ≈ 120px):
-    // nón lá with a bowl badge, cream apron, vermillion belt, ladle in
+    // CHEF BUN — 96px tall at drawScale 1 (gameplay runs 1.3 ≈ 120px):
+    // conical hat with a bowl badge, cream apron, vermillion belt, ladle in
     // the free hand, black 4px outlines, warm lantern glow behind him.
     const bob = Math.sin(this.walkPhase) * 2.2;
     const x = this.x, y = this.y + bob * 0.4;
@@ -131,7 +131,7 @@ export class Player {
     ctx.beginPath();
     ctx.arc(x, y - 32, 12, 0, Math.PI * 2);
     ctx.fill(); outline();
-    // nón lá (conical hat) with bowl badge
+    // conical hat with bowl badge
     ctx.fillStyle = '#E8C98A';
     ctx.beginPath();
     ctx.moveTo(x - 26, y - 40);

@@ -855,7 +855,11 @@ function stageShot(name) {
     chili.bornT = 2;
     spirits.push(chili);
     const rowSpirits = ['bao', 'serpent', 'phantom', 'soda', 'teapot', 'wisp', 'soda'].map((t, i) => {
-      const s = new Spirit(t, 180 + i * 95, 400 + (i % 2) * 30, rng, 1.1);
+      // first spirit sits up-left, clear of Granny Tam's quote box
+      // (bottom-left above the NOODLE RACK band)
+      const s = i === 0
+        ? new Spirit(t, 150, 300, rng, 1.1)
+        : new Spirit(t, 180 + i * 95, 400 + (i % 2) * 30, rng, 1.1);
       s.bornT = 2;
       spirits.push(s);
       return s;
@@ -892,7 +896,10 @@ function stageShot(name) {
     // re-pin the staged crowd after the freeze steps so the dashboard
     // chips read SPOOKED ×4 (2 held + 2 slung) and PANIC ×2 (two free
     // spirits inside 130px of the chef at 300,320)
-    rowSpirits.forEach((s, i) => { s.x = 180 + i * 95; s.y = 400 + (i % 2) * 30; });
+    rowSpirits.forEach((s, i) => {
+      if (i === 0) { s.x = 150; s.y = 300; }
+      else { s.x = 180 + i * 95; s.y = 400 + (i % 2) * 30; }
+    });
     brute.x = 940; brute.y = 470;
     chili.x = 950; chili.y = 320;
     boss.hp = 56; boss.phase = 1;
