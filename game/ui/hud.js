@@ -127,17 +127,33 @@ export function drawHud(ctx, g, time) {
   ctx.fillRect(mx + 66, my + 25, 140 * Math.min(1, feverFrac), 10);
 
   // the one counter hint: badge numbers on spirits are noodle keys.
-  // A resisted whip lights it up in the counter noodle's colour.
+  // A resisted whip lights it up in the counter noodle's colour. Both
+  // hint lines sit on a dark backing pill — in this layout the chef's
+  // stall (sign + broth pot at y526–590) is right behind them.
   const hintHot = state.counterHintT > 0;
+  const hintLine = "①–④ = counter noodle — wrong noodle can't catch";
+  const ctrlLine = 'CLICK throw · CLICK AGAIN whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash';
+  ctx.font = '700 14px SlurpVN, sans-serif';
+  const hintW = ctx.measureText(hintLine).width;
+  ctx.font = '700 16px Baloo2, sans-serif';
+  const ctrlW = ctx.measureText(ctrlLine).width;
+  const pillW = Math.max(hintW, ctrlW) + 36;
+  ctx.fillStyle = 'rgba(8,6,18,0.88)';
+  ctx.beginPath();
+  ctx.roundRect(W / 2 - pillW / 2, 540, pillW, 44, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,179,71,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
   ctx.font = '700 14px SlurpVN, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.9)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText("①–④ = counter noodle — wrong noodle can't catch", W / 2, 556);
+  ctx.fillText(hintLine, W / 2, 558);
   ctx.shadowBlur = 0;
   // control hint, small, above the bottom bars
-  ctx.globalAlpha = 0.75;
-  labelText(ctx, 'CLICK throw · CLICK AGAIN whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 16, PALETTE.cream, 'center');
+  ctx.globalAlpha = 0.9;
+  labelText(ctx, ctrlLine, W / 2, 578, 16, PALETTE.cream, 'center');
   ctx.globalAlpha = 1;
 }
 

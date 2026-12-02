@@ -28,6 +28,7 @@ export class GameState {
     // persistent across runs (title screen bookkeeping) — real runs only;
     // staged screenshots seed their own bookkeeping in stageShot().
     this.bestScore = 0;
+    this.maxNightReached = 0; // furthest night ever entered — title lanterns
     this.recentRuns = [];
     // lifetime counters for the STATS screen — these survive resetRun();
     // the per-run counters (score/tips/spiritsSlurped/bestChain) do not.
@@ -201,6 +202,7 @@ export class GameState {
     // again so a live run is never listed as GAME OVER.
     this.lastFinishedEntry = entry;
     if (this.score > this.bestScore) this.bestScore = this.score;
+    this.maxNightReached = Math.max(this.maxNightReached || 0, this.night);
     this.runActive = false;
   }
 

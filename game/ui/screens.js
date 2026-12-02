@@ -282,7 +282,7 @@ export function drawTitle(ctx, W, H, time, state) {
   // seven lanterns: lit ones count the furthest night reached (live run
   // or any saved run); the seventh burns dawn-jade once a run has seen
   // the dawn, and the label turns into the tagline
-  const lit = Math.max(state.runActive ? state.night : 0, state.nightsSurvived,
+  const lit = Math.max(state.maxNightReached || 0, state.runActive ? state.night : 0, state.nightsSurvived,
     ...state.recentRuns.map((r) => r.night || 0), 0);
   for (let i = 0; i < 7; i++) {
     const dawn = i === 6 && lit >= 7;
@@ -312,15 +312,17 @@ export function drawTitle(ctx, W, H, time, state) {
       ctx.closePath();
       ctx.fill();
     }
-    labelText(ctx, item.label, r.x + 28, r.y + 16, 18,
+    // a disabled CONTINUE says why, right on the pill
+    labelText(ctx, disabled ? `${item.label} — NO SAVE` : item.label, r.x + 28, r.y + 16, 18,
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream, 'left');
     drawKeycap(ctx, r.x + r.w - 40, r.y + 1, item.key,
       selected && !disabled ? 'rgba(0,0,0,0.30)' : '#1B1B3A',
       selected && !disabled ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber),
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream);
   });
-  // saved runs paper panel x592–976 y56–296
-  const px = 592, py = 56, pw = 384, ph = 240;
+  // saved runs paper panel x592–976 y56–296 — shrinks to a stub when
+  // empty so it stops covering a third of the sky and the moon
+  const px = 592, py = 56, pw = 384, ph = state.recentRuns.length ? 240 : 116;
   const ink = '#1B1B3A';
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.fillRect(px + 6, py + 8, pw, ph);
@@ -339,9 +341,9 @@ export function drawTitle(ctx, W, H, time, state) {
   ctx.fillStyle = ink;
   ctx.fillRect(px + 20, py + 42, pw - 40, 2);
   if (!state.recentRuns.length) {
-    labelText(ctx, 'NO SAVED RUNS YET', px + pw / 2, py + 130, 18, ink, 'center');
+    labelText(ctx, 'NO SAVED RUNS YET', px + pw / 2, py + 78, 18, ink, 'center');
     ctx.globalAlpha = 0.75;
-    labelText(ctx, 'Finish a run — it will be pinned here.', px + pw / 2, py + 158, 16, ink, 'center');
+    labelText(ctx, 'Finish a run — it will be pinned here.', px + pw / 2, py + 102, 16, ink, 'center');
     ctx.globalAlpha = 1;
   }
   state.recentRuns.forEach((run, i) => {
@@ -465,7 +467,7 @@ export function drawGuide(ctx, W, H) {
   // left: the four noodles
   panelChrome(ctx, 32, 86, 452, 240, PALETTE.amber, 'THE FOUR NOODLES (KEYS 1–4)');
   NOODLE_DEFS.forEach((n, i) => {
-    const y = 146 + i * 44;
+    const y = 146 + i * 42;
     ctx.fillStyle = n.glow;
     ctx.beginPath(); ctx.arc(62, y - 6, 11, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.5; ctx.stroke();
@@ -473,7 +475,10 @@ export function drawGuide(ctx, W, H) {
     labelText(ctx, `${n.name} — ${n.tag}`, 86, y - 4, 17, PALETTE.cream, 'left');
     labelText(ctx, n.desc, 86, y + 15, 14, PALETTE.amber, 'left');
   });
-  labelText(ctx, "Wrong noodle can't catch — match the badge number. It shudders, the badge pulses, zero damage.", 52, 314, 14, PALETTE.jade, 'left');
+  // two short lines inside the panel — the one-liner ran past the
+  // panel edge and under the spirits panel
+  labelText(ctx, "Wrong noodle can't catch — match the badge №.", 52, 304, 14, PALETTE.jade, 'left');
+  labelText(ctx, 'It shudders, the badge pulses, zero damage.', 52, 318, 14, PALETTE.jade, 'left');
   // right: the nine spirits and their counters
   panelChrome(ctx, 504, 86, 488, 240, PALETTE.jade, 'THE NINE SPIRITS — COUNTER NOODLE');
   Object.values(SPIRIT_TYPES).forEach((s, i) => {
@@ -496,7 +501,7 @@ export function drawGuide(ctx, W, H) {
     '• SOMEN (2): the longest, fastest throw — reaches Teapot Imps first and catches the fast Skewer Serpent.',
     '• RAMEN (3): wide catch, holds TWO spirits. The fast, slippery Soda Spirit only stays held in RAMEN curls.',
     '• CELLOPHANE (4): every snag and whip arcs lightning to nearby spirits — made for crowds and Wisps.',
-    '• Broth splash (SPACE) slows every spirit, but only spirits weak to your current noodle take damage. Wrong-noodle slings only shove.',
+    '• Broth splash (SPACE) slows every spirit; only counter-noodle spirits take damage. Wrong-noodle slings only shove.',
   ];
   lines.forEach((line, i) => {
     labelText(ctx, line, 52, 392 + i * 26, 15, PALETTE.cream, 'left');
@@ -513,7 +518,7 @@ export function drawPause(ctx, W, H, state) {
   labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 378, 22, PALETTE.amber, 'center');
 }
 
-export function drawNightIntro(ctx, W, H, night, t) {
+export function drawNightIntro(ctx, W, H, night, t, note = null) {
   const nd = nightDef(night);
   const a = Math.min(1, t * 2);
   ctx.globalAlpha = a;
@@ -527,6 +532,9 @@ export function drawNightIntro(ctx, W, H, night, t) {
   if (nd.boss) {
     outlinedText(ctx, `BOSS: ${bossDef(nd.boss).name}`, W / 2, 440, 26, PALETTE.vermillion, 'center', 4);
   }
+  // a failed night retries through this intro — the reason stays on
+  // screen instead of vanishing with the reset
+  if (note) labelText(ctx, note, W / 2, nd.boss ? 474 : 440, 19, PALETTE.vermillion, 'center');
   ctx.globalAlpha = 1;
 }
 

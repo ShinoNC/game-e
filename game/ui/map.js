@@ -38,14 +38,21 @@ export function drawMap(ctx, W, H, state, time) {
   ctx.lineWidth = 2;
   ctx.stroke();
   const clock = state.mapClock ?? `${String(Math.floor(state.nightTime / 60)).padStart(2, '0')}:${String(Math.floor(state.nightTime % 60)).padStart(2, '0')}`;
-  labelText(ctx, `YOU ARE HERE — ${clock} · HUNGER ${hunger}%`, Math.min(900, Math.max(180, mx)), 168, 17, PALETTE.cream, 'center');
+  // the label sits beside the marker triangle, never under it — centred
+  // text put the triangle's tip through the clock digits
+  const hereText = `YOU ARE HERE — ${clock} · HUNGER ${hunger}%`;
+  if (mx < W / 2) labelText(ctx, hereText, mx + 16, 168, 17, PALETTE.cream, 'left');
+  else labelText(ctx, hereText, mx - 16, 168, 17, PALETTE.cream, 'right');
 
   // 7 zone cards y176–288, w132
   NIGHTS.forEach((nd, i) => {
     const x = 32 + i * 138;
     const cleared = nd.n <= state.nightsSurvived;
     const current = nd.n === state.night;
-    const accent = current ? PALETTE.amber : cleared ? PALETTE.jade : 'rgba(255,243,224,0.4)';
+    // boss rush jumps straight to the night-3 boss — nights before it
+    // were bypassed, not locked behind the current one
+    const skipped = state.mode === 'bossrush' && nd.n < state.night && !cleared;
+    const accent = current ? PALETTE.amber : cleared || skipped ? PALETTE.jade : 'rgba(255,243,224,0.4)';
     panelChrome(ctx, x, 176, 132, 112, accent);
     labelText(ctx, `NIGHT ${nd.n}`, x + 66, 202, 14, accent, 'center');
     // zone name, two lines max at 22px Bebas
@@ -53,8 +60,8 @@ export function drawMap(ctx, W, H, state, time) {
     const lines = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [nd.name];
     lines.forEach((ln, li) => outlinedText(ctx, ln, x + 66, 228 + li * 22, 22, PALETTE.cream, 'center'));
     labelText(ctx, nd.resource, x + 66, 262, 13, PALETTE.jade, 'center');
-    const badge = cleared && nd.boss ? 'BOSS ✓' : cleared ? 'CLEARED' : current ? (nd.n === 7 ? 'FINAL BOSS' : 'CURRENT') : 'LOCKED';
-    ctx.fillStyle = badge === 'CLEARED' || badge === 'BOSS ✓' ? PALETTE.jade : badge === 'CURRENT' ? PALETTE.amber : badge === 'FINAL BOSS' ? PALETTE.vermillion : 'rgba(255,243,224,0.25)';
+    const badge = cleared && nd.boss ? 'BOSS ✓' : cleared ? 'CLEARED' : skipped ? 'SKIPPED' : current ? (nd.n === 7 ? 'FINAL BOSS' : 'CURRENT') : 'LOCKED';
+    ctx.fillStyle = badge === 'CLEARED' || badge === 'BOSS ✓' ? PALETTE.jade : badge === 'SKIPPED' ? 'rgba(87,230,196,0.45)' : badge === 'CURRENT' ? PALETTE.amber : badge === 'FINAL BOSS' ? PALETTE.vermillion : 'rgba(255,243,224,0.25)';
     ctx.fillRect(x + 16, 266, 100, 16);
     labelText(ctx, badge, x + 66, 279, 12, badge === 'LOCKED' ? PALETTE.cream : '#14142B', 'center');
   });
@@ -88,8 +95,9 @@ export function drawMap(ctx, W, H, state, time) {
   NIGHTS.forEach((nd, i) => {
     const x = 72 + i * 136;
     const done = nd.n <= state.nightsSurvived;
+    const skipped = state.mode === 'bossrush' && nd.n < state.night && !done;
     const cur = nd.n === state.night && !done;
-    ctx.fillStyle = done ? PALETTE.jade : cur ? PALETTE.amber : '#2A2A55';
+    ctx.fillStyle = done ? PALETTE.jade : skipped ? 'rgba(87,230,196,0.45)' : cur ? PALETTE.amber : '#2A2A55';
     ctx.beginPath();
     ctx.arc(x, 466, cur ? 13 : 10, 0, Math.PI * 2);
     ctx.fill();

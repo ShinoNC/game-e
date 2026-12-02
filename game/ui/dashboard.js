@@ -186,7 +186,9 @@ export function drawDashboard(ctx, view, time) {
   // pinned to the bottom-left above the NOODLE RACK band during boss
   // fights, clear of the chef and the noodle action
   if (bossLive && boss.def.tip) {
-    const qx = 16, qy = 366, qw = 264, qh = 88;
+    // taller box, lifted so its bottom (454) still clears the NOODLE
+    // RACK band at 460 — three wrapped tip lines fit with margin
+    const qx = 16, qy = 352, qw = 264, qh = 102;
     panelChrome(ctx, qx, qy, qw, qh, PALETTE.jade);
     ctx.font = '700 13px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.amber;
@@ -195,10 +197,10 @@ export function drawDashboard(ctx, view, time) {
     ctx.font = '700 14px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.cream;
     const words = `“${boss.def.tip}”`.split(' ');
-    let line = '', ly = qy + 46;
+    let line = '', ly = qy + 44;
     for (const w of words) {
       const test = line ? line + ' ' + w : w;
-      if (ctx.measureText(test).width > qw - 28 && line) { ctx.fillText(line, qx + 14, ly); line = w; ly += 18; }
+      if (ctx.measureText(test).width > qw - 28 && line) { ctx.fillText(line, qx + 14, ly); line = w; ly += 17; }
       else line = test;
     }
     if (line) ctx.fillText(line, qx + 14, ly);

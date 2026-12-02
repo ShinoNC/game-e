@@ -103,12 +103,20 @@ let pressBufferT = 0; // seconds a click stays buffered while the noodle is busy
 
 const statusEl = document.getElementById('status');
 function announce(msg) { if (statusEl) statusEl.textContent = msg; }
+let lastAnnouncedScreen = state.screen;
 
 // ---------------- night flow ----------------
 
 function startNight(n) {
   state.night = n;
   state.nightTime = 0;
+  state.introNote = null; // nightFailed re-sets it after this call
+  // the furthest night ever entered — title lanterns read this, so a
+  // fresh run can never overwrite a deeper run's progress
+  state.maxNightReached = Math.max(state.maxNightReached || 0, n);
+  // every night opens with a full broth meter (100%)
+  broth.max = 100 * (state.mods.brothMax || 1);
+  broth.value = broth.max;
   // the chart's single source: score as this night begins (retry of the
   // same night re-records the same restored value)
   state.nightStartScores[n - 1] = state.score;
@@ -163,12 +171,15 @@ function endNight() {
 function nightFailed() {
   const n = state.night;
   const target = state.serveTarget;
-  feel.callout('NOT ENOUGH SERVED!', `Serve ${target} spirits before dawn — the night starts over`, '#FF5A3C', 56);
   audio.hurt();
   state.restoreNightStart();
   state.runActive = true;
   scoring.reset();
   startNight(n);
+  // the fail message rides on the retry intro — a callout fired before
+  // startNight was wiped by its feel.clear() (and callouts don't draw
+  // under the dashboard), so the reset looked silent
+  state.introNote = `NOT ENOUGH SERVED — serve ${target} spirits before dawn. The night starts over.`;
   announce(`Night ${n} failed: serve ${target} spirits`);
 }
 
@@ -232,6 +243,9 @@ const events = {
     state.koCount += 1;
     const gained = scoring.onKO(s.def.score, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
+    // BEST tracks the live score too — a run that ends without
+    // finishRun (quit to title mid-run) must not leave BEST at 0
+    if (state.score > state.bestScore) state.bestScore = state.score;
     const tipGain = Math.round(gained / 4);
     state.tips += tipGain;
     state.runTips += tipGain;
@@ -325,6 +339,7 @@ const events = {
   onBossKO(b) {
     state.bossesBeaten += 1;
     state.score += Math.round(b.def.score * state.mods.scoreMult);
+    if (state.score > state.bestScore) state.bestScore = state.score;
     feel.callout('BOSS SLURPED!', b.def.name, '#FFD166', 68);
     feel.hitStop(0.18);
     feel.addShake(16);
@@ -790,7 +805,7 @@ function menuInput() {
   // into gameplay either.
   input.takeMousePressed(); input.takeRightPressed();
   // MAP has no menu pill any more — the M hotkey still opens it.
-  if (input.takeKey('m')) { state.go(SCREENS.MAP); return; }
+  if (input.takeKey('m')) { state.mapReturn = SCREENS.TITLE; state.go(SCREENS.MAP); return; }
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
   }
@@ -1060,7 +1075,7 @@ function render() {
     case SCREENS.HOWTO: drawHowTo(ctx, W, H); break;
     case SCREENS.GUIDE: drawGuide(ctx, W, H); break;
     case SCREENS.PAUSED: drawPause(ctx, W, H, state); break;
-    case SCREENS.NIGHT_INTRO: drawNightIntro(ctx, W, H, state.night, state.screenT); break;
+    case SCREENS.NIGHT_INTRO: drawNightIntro(ctx, W, H, state.night, state.screenT, state.introNote); break;
     case SCREENS.BOSS_INTRO: drawBossIntro(ctx, W, H, boss ? boss.id : 'wok', state.screenT); break;
     case SCREENS.DRAFT: {
       const hover = draftPickAt(state.draftChoices, W, H, input.mouseX, input.mouseY);
@@ -1098,6 +1113,23 @@ function frame(now) {
 function step(dt) {
   time += dt;
   state.tick(dt);
+  // the aria-live status follows the screen — a stale "Night 1 failed…"
+  // must never linger across title/draft/game-over. Combat screens
+  // announce themselves (startNight, hurtPlayer, finishRun paths), so
+  // only the quiet screens get a generic line here.
+  if (state.screen !== lastAnnouncedScreen) {
+    lastAnnouncedScreen = state.screen;
+    const screenMsg = {
+      [SCREENS.TITLE]: 'Midnight Slurp — title screen',
+      [SCREENS.HOWTO]: 'How to play',
+      [SCREENS.GUIDE]: 'Guide — noodles and spirits',
+      [SCREENS.MAP]: 'Night market map',
+      [SCREENS.PAUSED]: 'Paused',
+      [SCREENS.DRAFT]: 'Choose a recipe',
+      [SCREENS.INFO]: state.info?.title || 'Info',
+    }[state.screen];
+    if (screenMsg) announce(screenMsg);
+  }
   feel.update(dt, rng);
   particles.update(dt);
   camera.update(dt, player.x, player.y);
@@ -1179,7 +1211,9 @@ function step(dt) {
       break;
     case SCREENS.MAP:
       input.discardClicks();
-      if (input.takeKey('m') || input.takeKey('escape')) state.go(state.runActive ? SCREENS.PLAYING : SCREENS.TITLE);
+      // ESC/M returns to wherever the map was opened from — title stays
+      // title even while a paused run is still alive behind it
+      if (input.takeKey('m') || input.takeKey('escape')) state.go(state.mapReturn || (state.runActive ? SCREENS.PLAYING : SCREENS.TITLE));
       if (input.takeKey('enter') && !state.runActive) startRun();
       break;
     case SCREENS.INFO:
@@ -1195,7 +1229,7 @@ function step(dt) {
       break;
     case SCREENS.PLAYING:
       if (input.takeKey('tab')) { state.dashboard = !state.dashboard; setDashboardArena(state.dashboard); }
-      if (input.takeKey('m')) { pressBufferT = 0; input.discardClicks(); state.go(SCREENS.MAP); break; }
+      if (input.takeKey('m')) { pressBufferT = 0; input.discardClicks(); state.mapReturn = SCREENS.PLAYING; state.go(SCREENS.MAP); break; }
       if (input.takeKey('escape')) { pressBufferT = 0; input.discardClicks(); state.go(SCREENS.PAUSED); break; }
       updatePlaying(sdt, !!SHOT);
       break;
