@@ -1,13 +1,15 @@
-// ui/screens.js — title, how-to-play, night intro, boss intro, victory
-// and game-over screens. The title runs over the attract-mode demo and
-// follows the Screenshot Director layout: title block, menu, recent runs,
-// stat row, hint bar.
+// ui/screens.js — title, how-to-play, guide, pause, night intro, boss
+// intro, victory and game-over screens. The title runs over the
+// attract-mode demo and follows the Screenshot Director layout: title
+// block, menu, recent runs, stat row, hint bar.
 
 import { PALETTE } from '../engine/palette.js';
-import { outlinedText, labelText, drawVectorNumber, formatScore, panelChrome, barMeter } from '../engine/text.js';
+import { outlinedText, labelText, formatScore, panelChrome, barMeter } from '../engine/text.js';
 import { nightDef, NIGHTS } from '../content/nights.js';
 import { RECIPES } from '../content/recipes.js';
 import { bossDef } from '../content/bosses.js';
+import { NOODLE_DEFS, noodleById } from '../content/noodles-def.js';
+import { SPIRIT_TYPES } from '../content/spirits.js';
 
 export const MENU_ITEMS = [
   { label: 'CONTINUE', key: 'C' },
@@ -26,7 +28,7 @@ export function menuItemRect(i) {
 }
 
 export function drawTitle(ctx, W, H, time, state) {
-  ctx.fillStyle = 'rgba(2,4,16,0.35)';
+  ctx.fillStyle = 'rgba(2,4,16,0.5)';
   ctx.fillRect(0, 0, W, H);
   // title block (48,64,520,200)
   outlinedText(ctx, 'MIDNIGHT', 48, 150, 96, PALETTE.cream, 'left', 8);
@@ -51,6 +53,10 @@ export function drawTitle(ctx, W, H, time, state) {
   });
   // RECENT RUNS (456,312,520,228)
   panelChrome(ctx, 456, 312, 520, 228, PALETTE.jade, 'RECENT RUNS');
+  if (!state.recentRuns.length) {
+    labelText(ctx, 'NO RUNS YET — press NEW RUN', 716, 400, 20, PALETTE.cream, 'center');
+    labelText(ctx, 'Your finished runs will be listed here.', 716, 432, 16, PALETTE.amber, 'center');
+  }
   state.recentRuns.forEach((run, i) => {
     const y = 368 + i * 58;
     labelText(ctx, `RUN ${i + 1}`, 476, y, 18, PALETTE.cream, 'left');
@@ -66,17 +72,18 @@ export function drawTitle(ctx, W, H, time, state) {
     ctx.strokeRect(956 - bw, y - 14, bw, 24);
     labelText(ctx, badge, 956 - bw / 2, y + 4, 16, badge === 'DAWN!' ? '#08231C' : PALETTE.cream, 'center');
   });
-  // stat row: 8 boxes (48,544,928,64), hint bar clear below at y628
+  // stat row: 8 boxes (48,540,928,72), hint bar clear below at y628.
+  // Number and label both sit inside the box with room to spare.
   const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'CALLS'], ['27', 'MEDALS'], ['5', 'TASKS']];
   stats.forEach(([num, tag], i) => {
     const x = 48 + i * 117;
-    panelChrome(ctx, x, 544, 109, 64, PALETTE.amber);
-    outlinedText(ctx, num, x + 54, 584, 32, PALETTE.amber, 'center');
+    panelChrome(ctx, x, 540, 109, 72, PALETTE.amber);
+    outlinedText(ctx, num, x + 54, 582, 32, PALETTE.amber, 'center');
     labelText(ctx, tag, x + 54, 602, 15, PALETTE.cream, 'center');
   });
   // Hint shrinks to fit its slot (48..788) so it never reaches BEST,
   // whatever font metrics are active.
-  const hint = 'WASD move · CLICK throw · CLICK whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash';
+  const hint = 'WASD move · CLICK throw · CLICK AGAIN whip · HOLD+RELEASE sling · 1-4 noodle · SPACE splash · SHIFT dash';
   let hintSize = 15;
   ctx.font = `700 ${hintSize}px Baloo2, sans-serif`;
   while (ctx.measureText(hint).width > 740 && hintSize > 11) {
@@ -89,7 +96,7 @@ export function drawTitle(ctx, W, H, time, state) {
 }
 
 export function drawInfo(ctx, W, H, state) {
-  ctx.fillStyle = 'rgba(2,4,16,0.82)';
+  ctx.fillStyle = 'rgba(2,4,16,0.88)';
   ctx.fillRect(0, 0, W, H);
   const info = state.info || { title: 'INFO', lines: [] };
   panelChrome(ctx, 162, 110, 700, 420, PALETTE.jade, info.title);
@@ -100,31 +107,89 @@ export function drawInfo(ctx, W, H, state) {
 }
 
 export function drawHowTo(ctx, W, H) {
-  ctx.fillStyle = 'rgba(18,18,42,0.88)';
+  ctx.fillStyle = 'rgba(18,18,42,0.94)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'HOW TO SLURP', W / 2, 84, 48, PALETTE.lanternHot, 'center', 6);
   const rows = [
     ['WASD', 'Move the chef around the market'],
     ['CLICK', 'Throw the living noodle — it snags the first ghost it touches'],
-    ['CLICK again', 'WHIP the caught ghost through the crowd'],
+    ['CLICK AGAIN', 'WHIP the caught ghost through the crowd'],
     ['HOLD + RELEASE', 'SLING the ghost like a pinball — chain KOs for SPIRIT PINBALL'],
     ['RIGHT-CLICK', 'REEL a heavy ghost toward you (risky, rewarding)'],
-    ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane'],
+    ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane (see GUIDE)'],
     ['SPACE', 'BROTH SPLASH — golden ring that slows and scalds'],
     ['SHIFT', 'Steam dash — brief invulnerability'],
+    ['ESC', 'Pause menu (progress is kept)'],
   ];
   rows.forEach(([k, v], i) => {
-    const y = 140 + i * 44;
+    const y = 134 + i * 40;
     ctx.fillStyle = 'rgba(255,158,74,0.16)';
     ctx.beginPath();
-    ctx.roundRect(150, y - 26, 724, 36, 8);
+    ctx.roundRect(150, y - 25, 724, 34, 8);
     ctx.fill();
-    labelText(ctx, k, 170, y, 19, PALETTE.lanternHot, 'left');
-    labelText(ctx, v, 360, y, 18, PALETTE.cream, 'left');
+    labelText(ctx, k, 170, y, 18, PALETTE.lanternHot, 'left');
+    labelText(ctx, v, 360, y, 17, PALETTE.cream, 'left');
   });
-  labelText(ctx, 'Survive 7 nights. Draft a recipe after each night. Bosses on nights 3, 5 and 7.', W / 2, 528, 19, PALETTE.spirit, 'center');
-  labelText(ctx, 'If a ghost touches you, a lantern goes out. Lose all three and the stall closes.', W / 2, 556, 17, PALETTE.cream, 'center');
+  labelText(ctx, 'Survive 7 nights. Draft a recipe after each night. Bosses on nights 3, 5 and 7.', W / 2, 520, 19, PALETTE.spirit, 'center');
+  labelText(ctx, 'If a ghost touches you, a lantern goes out. Lose all three and the stall closes.', W / 2, 548, 17, PALETTE.cream, 'center');
   outlinedText(ctx, 'ENTER — back to title', W / 2, 604, 20, PALETTE.lanternHot, 'center', 4);
+}
+
+// GUIDE: the noodle/spirit counter chart. Every spirit is weak to exactly
+// one noodle — the badge above a spirit shows that noodle's key number.
+export function drawGuide(ctx, W, H) {
+  ctx.fillStyle = 'rgba(2,4,16,0.94)';
+  ctx.fillRect(0, 0, W, H);
+  outlinedText(ctx, 'GUIDE — NOODLES & SPIRITS', W / 2, 62, 40, PALETTE.lanternHot, 'center', 6);
+  // left: the four noodles
+  panelChrome(ctx, 32, 86, 452, 240, PALETTE.amber, 'THE FOUR NOODLES (KEYS 1–4)');
+  NOODLE_DEFS.forEach((n, i) => {
+    const y = 146 + i * 44;
+    ctx.fillStyle = n.glow;
+    ctx.beginPath(); ctx.arc(62, y - 6, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.5; ctx.stroke();
+    labelText(ctx, n.key, 62, y, 15, '#14142B', 'center');
+    labelText(ctx, `${n.name} — ${n.tag}`, 86, y - 4, 17, PALETTE.cream, 'left');
+    labelText(ctx, n.desc, 86, y + 15, 14, PALETTE.amber, 'left');
+  });
+  labelText(ctx, 'Wrong noodle = whip damage −1 (RESIST). Slings always hit.', 52, 314, 14, PALETTE.jade, 'left');
+  // right: the nine spirits and their counters
+  panelChrome(ctx, 504, 86, 488, 240, PALETTE.jade, 'THE NINE SPIRITS — COUNTER NOODLE');
+  Object.values(SPIRIT_TYPES).forEach((s, i) => {
+    const col = i % 3, row = Math.floor(i / 3);
+    const x = 524 + col * 156, y = 138 + row * 64;
+    const counter = noodleById(s.weakTo);
+    labelText(ctx, s.name.toUpperCase(), x, y, 14, PALETTE.cream, 'left');
+    labelText(ctx, `HP ${s.hp} · ${s.score} PTS`, x, y + 17, 12, PALETTE.amber, 'left');
+    ctx.fillStyle = counter.glow;
+    ctx.beginPath(); ctx.arc(x + 8, y + 30, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.stroke();
+    labelText(ctx, counter.key, x + 8, y + 34, 12, '#14142B', 'center');
+    labelText(ctx, counter.name, x + 22, y + 34, 13, counter.glow, 'left');
+  });
+  // bottom: how counters play
+  panelChrome(ctx, 32, 342, 960, 210, PALETTE.amber, 'HOW COUNTERS PLAY');
+  const lines = [
+    '• The badge above a spirit shows its counter noodle key — switch with 1–4 before you whip.',
+    '• UDON (1): slow and short, but DMG 3 and a huge knockback. The only whip that cracks the Bun Brute.',
+    '• SOMEN (2): the longest, fastest throw. Fast spirits (Serpent, Soda) are hard to catch without it.',
+    '• RAMEN (3): wide catch, holds TWO spirits. The only grip the slippery Soda Spirit cannot slide off.',
+    '• CELLOPHANE (4): every snag and whip arcs lightning to nearby spirits — made for crowds and Wisps.',
+    '• Broth splash (SPACE) and pinball slings damage everything — your fallback when the counter is out of reach.',
+  ];
+  lines.forEach((line, i) => {
+    labelText(ctx, line, 52, 392 + i * 26, 15, PALETTE.cream, 'left');
+  });
+  outlinedText(ctx, 'ENTER — back to title', W / 2, 604, 20, PALETTE.lanternHot, 'center', 4);
+}
+
+export function drawPause(ctx, W, H, state) {
+  ctx.fillStyle = 'rgba(2,4,16,0.72)';
+  ctx.fillRect(0, 0, W, H);
+  outlinedText(ctx, 'PAUSED', W / 2, 240, 64, PALETTE.cream, 'center', 8);
+  labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} — your run is safe`, W / 2, 282, 20, PALETTE.spirit, 'center');
+  labelText(ctx, '[ESC] / [ENTER] — resume', W / 2, 340, 22, PALETTE.amber, 'center');
+  labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 378, 22, PALETTE.amber, 'center');
 }
 
 export function drawNightIntro(ctx, W, H, night, t) {
@@ -160,7 +225,7 @@ export function drawGameOver(ctx, W, H, state, time) {
   outlinedText(ctx, 'THE STALL CLOSES', W / 2, 100, 72, PALETTE.vermillion, 'center');
   labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${nightDef(state.night).name}`, W / 2, 136, 20, PALETTE.cream, 'center');
   labelText(ctx, 'FINAL SCORE', W / 2, 176, 22, PALETTE.amber, 'center');
-  drawVectorNumber(ctx, formatScore(state.score), W / 2, 272, 88, PALETTE.amber, 'center');
+  outlinedText(ctx, formatScore(state.score), W / 2, 262, 88, PALETTE.amber, 'center');
   if (state.score >= state.bestScore && state.score > 0) {
     ctx.fillStyle = PALETTE.vermillion;
     ctx.fillRect(W / 2 - 92, 288, 184, 30);
@@ -217,7 +282,7 @@ export function drawVictory(ctx, W, H, state, time) {
   outlinedText(ctx, 'DAWN BREAKS', W / 2, 160, 72, PALETTE.lanternHot, 'center', 8);
   labelText(ctx, 'Seven nights survived. The market is yours, chef.', W / 2, 204, 20, PALETTE.cream, 'center');
   labelText(ctx, 'FINAL SCORE', W / 2, 262, 22, PALETTE.lanternHot, 'center');
-  drawVectorNumber(ctx, formatScore(state.score), W / 2, 340, 64, PALETTE.cream, 'center');
+  outlinedText(ctx, formatScore(state.score), W / 2, 332, 64, PALETTE.cream, 'center');
   const stats = [
     ['BEST CHAIN', String(state.bestChain)],
     ['SPIRITS SLURPED', String(state.spiritsSlurped)],

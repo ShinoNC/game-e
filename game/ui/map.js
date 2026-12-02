@@ -49,7 +49,7 @@ export function drawMap(ctx, W, H, state, time) {
     const lines = words.length > 2 ? [words.slice(0, 2).join(' '), words.slice(2).join(' ')] : [nd.name];
     lines.forEach((ln, li) => outlinedText(ctx, ln, x + 66, 228 + li * 22, 22, PALETTE.cream, 'center'));
     labelText(ctx, nd.resource, x + 66, 262, 13, PALETTE.jade, 'center');
-    const badge = nd.n === 7 ? 'FINAL BOSS' : cleared && nd.boss ? 'BOSS ✓' : cleared ? 'CLEARED' : current ? 'CURRENT' : 'LOCKED';
+    const badge = cleared && nd.boss ? 'BOSS ✓' : cleared ? 'CLEARED' : current ? (nd.n === 7 ? 'FINAL BOSS' : 'CURRENT') : 'LOCKED';
     ctx.fillStyle = badge === 'CLEARED' || badge === 'BOSS ✓' ? PALETTE.jade : badge === 'CURRENT' ? PALETTE.amber : badge === 'FINAL BOSS' ? PALETTE.vermillion : 'rgba(255,243,224,0.25)';
     ctx.fillRect(x + 16, 266, 100, 16);
     labelText(ctx, badge, x + 66, 279, 12, badge === 'LOCKED' ? PALETTE.cream : '#14142B', 'center');
@@ -72,16 +72,17 @@ export function drawMap(ctx, W, H, state, time) {
     outlinedText(ctx, v, x + 76, 372, v.length > 9 ? 19 : 24, PALETTE.cream, 'center');
   });
 
-  // timeline y412–500: seven nodes, dawn at the end
+  // timeline y412–500: seven nodes, dawn at the end (its own spot, clear
+  // of the N7 node and its BOSS label)
   panelChrome(ctx, 32, 412, 960, 88, PALETTE.amber, 'NIGHT TIMELINE');
   ctx.strokeStyle = 'rgba(255,243,224,0.35)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(80, 466);
+  ctx.moveTo(72, 466);
   ctx.lineTo(944, 466);
   ctx.stroke();
   NIGHTS.forEach((nd, i) => {
-    const x = 80 + i * 144;
+    const x = 72 + i * 136;
     const done = nd.n < state.night;
     const cur = nd.n === state.night;
     ctx.fillStyle = done ? PALETTE.jade : cur ? PALETTE.amber : '#2A2A55';
@@ -94,7 +95,15 @@ export function drawMap(ctx, W, H, state, time) {
     labelText(ctx, `N${nd.n}`, x, 492, 14, PALETTE.cream, 'center');
     if (nd.boss) labelText(ctx, 'BOSS', x, 454, 12, PALETTE.vermillion, 'center');
   });
-  labelText(ctx, 'DAWN', 944, 454, 14, PALETTE.amber, 'center');
+  // dawn sun at the line's end, label below the line like the N labels
+  ctx.fillStyle = PALETTE.amber;
+  ctx.beginPath();
+  ctx.arc(944, 466, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  labelText(ctx, 'DAWN', 944, 492, 14, PALETTE.amber, 'center');
 
   labelText(ctx, 'M / ESC — back · ENTER — start run', W / 2, 556, 17, 'rgba(255,243,224,0.9)', 'center');
 }

@@ -3,6 +3,7 @@
 
 import { clamp, dist } from '../engine/rng.js';
 import { spiritDef } from '../content/spirits.js';
+import { noodleById } from '../content/noodles-def.js';
 import { ARENA } from './player.js';
 
 let NEXT_ID = 1;
@@ -21,6 +22,7 @@ export class Spirit {
     this.speed = def.speed * speedScale * rng.range(0.9, 1.1);
     this.state = 'free'; // free | held | slung
     this.heldBy = null;
+    this.heldT = 0;
     this.slungT = 0;
     this.spin = 0;
     this.slowT = 0;
@@ -141,8 +143,10 @@ export class Spirit {
     this.y = clamp(this.y, ARENA.top + this.radius, ARENA.bottom - this.radius);
   }
 
-  damage(amount, events, source) {
-    if (this.def.behaviour === 'armored' && source !== 'wall' && source !== 'slung-hit') {
+  damage(amount, events, source, noodleId) {
+    // Armored brutes shrug off everything except a wall-sling, a pinball
+    // hit, or an UDON whip — the heavy noodle cracks the crust.
+    if (this.def.behaviour === 'armored' && source !== 'wall' && source !== 'slung-hit' && !(source === 'whip' && noodleId === 'udon')) {
       events.onArmorClang?.(this);
       return false;
     }
@@ -250,6 +254,22 @@ export class Spirit {
         ctx.fillStyle = i < this.hp ? '#FFD166' : 'rgba(20,20,43,0.6)';
         ctx.fillRect(-this.maxHp * 5 + i * 10, -r - 12, 7, 4);
       }
+    }
+    // counter hint: a badge in the counter noodle's glow colour with its
+    // key number, so the player knows which noodle to switch to
+    if (this.def.weakTo && this.state !== 'held') {
+      const counter = noodleById(this.def.weakTo);
+      const by = -r - 26;
+      ctx.fillStyle = counter.glow;
+      ctx.beginPath(); ctx.arc(0, by, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#14142B';
+      ctx.font = '800 14px "Baloo 2", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(counter.key, 0, by + 1);
     }
     if (this.chargeState === 'aim') {
       ctx.strokeStyle = 'rgba(230,57,70,0.8)';

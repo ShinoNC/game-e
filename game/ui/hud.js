@@ -3,7 +3,7 @@
 // slots and the fever meter. Text sizes calibrated at 1024x640.
 
 import { PALETTE, withAlpha } from '../engine/palette.js';
-import { outlinedText, labelText, drawVectorNumber, formatScore } from '../engine/text.js';
+import { outlinedText, labelText, formatScore } from '../engine/text.js';
 import { NOODLE_DEFS } from '../content/noodles-def.js';
 import { nightDef } from '../content/nights.js';
 
@@ -45,9 +45,12 @@ export function drawHud(ctx, g, time) {
   ctx.fillStyle = PALETTE.spirit;
   ctx.fillRect(150, 43, 150 * Math.min(1, waveSpawned / Math.max(1, waveTotal)), 9);
 
-  // centre: SCORE (vector numerals) + multiplier — label left of the number
-  const scoreW = drawVectorNumber(ctx, formatScore(state.score), W / 2, 56, 30, scoring.fever ? PALETTE.feverGold : PALETTE.cream, 'center');
-  labelText(ctx, 'SCORE', W / 2 - scoreW / 2 - 10, 52, 16, PALETTE.lanternHot, 'right');
+  // centre: SCORE in clear Bebas numerals + multiplier — label left of it
+  ctx.font = '30px BebasNeue, sans-serif';
+  const scoreText = formatScore(state.score);
+  const scoreW = ctx.measureText(scoreText).width;
+  outlinedText(ctx, scoreText, W / 2, 50, 30, scoring.fever ? PALETTE.feverGold : PALETTE.cream, 'center');
+  labelText(ctx, 'SCORE', W / 2 - scoreW / 2 - 10, 46, 16, PALETTE.lanternHot, 'right');
   if (scoring.multiplier > 1) {
     outlinedText(ctx, `x${scoring.multiplier}`, W / 2 + 262, 50, 30, PALETTE.vermillion, 'left', 5);
   }
@@ -64,7 +67,7 @@ export function drawHud(ctx, g, time) {
   for (let i = 0; i < Math.max(3, state.lives); i++) {
     drawLanternLife(ctx, W - 34 - i * 34, 26, i < state.lives);
   }
-  labelText(ctx, 'LIVES ×3', W - 16, 58, 16, PALETTE.lanternHot, 'right');
+  labelText(ctx, `LIVES ×${state.lives}`, W - 16, 58, 16, PALETTE.lanternHot, 'right');
 
   // boss bar (segmented by phase)
   if (boss && boss.alive) {
@@ -125,7 +128,7 @@ export function drawHud(ctx, g, time) {
 
   // control hint, small, above the bottom bars
   ctx.globalAlpha = 0.75;
-  labelText(ctx, 'CLICK throw · CLICK whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 16, PALETTE.cream, 'center');
+  labelText(ctx, 'CLICK throw · CLICK AGAIN whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 16, PALETTE.cream, 'center');
   ctx.globalAlpha = 1;
 }
 

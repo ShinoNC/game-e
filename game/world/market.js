@@ -263,16 +263,17 @@ export class Market {
     ctx.beginPath();
     ctx.ellipse(x - 6, y + 17, 12, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    // sign above the pot
+    // plain sign board above the pot (no text — the game title lives on
+    // the title screen, not peeking out from behind every panel)
     ctx.fillStyle = '#2A1B12';
     ctx.fillRect(x - 52, y - 22, 104, 20);
     ctx.strokeStyle = PALETTE.lantern;
     ctx.lineWidth = 2;
     ctx.strokeRect(x - 52, y - 22, 104, 20);
     ctx.fillStyle = PALETTE.lanternHot;
-    ctx.font = '700 13px SlurpSans, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('MIDNIGHT SLURP', x, y - 7);
+    ctx.beginPath();
+    ctx.arc(x, y - 12, 5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 }

@@ -61,7 +61,7 @@ export class NoodleLasso {
   startWhip(chefX, chefY) {
     if (!this.holding || this.mode === 'whipping') return false;
     this.mode = 'whipping';
-    this.whipT = 0.38;
+    this.whipT = this.def.whipTime || 0.38;
     const h = this.held[0];
     this.whipAngle = Math.atan2(h.y - chefY, h.x - chefX);
     this.whipDir = h.x >= chefX ? 1 : -1;
@@ -100,13 +100,16 @@ export class NoodleLasso {
       this.tipX += this.tipVX * dt;
       this.tipY += this.tipVY * dt;
       const reached = dist(this.tipX, this.tipY, this.goalX, this.goalY) < 26 || this.flyT > 0.42;
-      // snag check: first free spirit near the tip
+      // snag check: first free spirit near the tip. Fast spirits are hard
+      // to catch without SOMEN: every other noodle's catch circle shrinks.
       const maxHeld = def.special === 'double' ? 2 : 1;
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0) continue;
-        if (dist(this.tipX, this.tipY, s.x, s.y) < def.catchRadius * mods.catchRadius + s.radius * 0.6) {
+        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
+        if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
           s.state = 'held';
           s.heldBy = this;
+          s.heldT = 0;
           this.held.push(s);
           events.onSnag?.(s);
           if (this.held.length >= maxHeld) break;
@@ -149,13 +152,29 @@ export class NoodleLasso {
     }
 
     // held spirits ride the tip (second ramen catch trails behind)
+    // Slippery spirits slide off any noodle except RAMEN's curls after a
+    // short grip — whip or sling them fast, or switch to RAMEN.
     this.held.forEach((s, i) => {
       if (this.mode !== 'whipping') {
         s.x = this.tipX - i * 30;
         s.y = this.tipY + i * 18;
       }
       s.vx = 0; s.vy = 0;
+      s.heldT = (s.heldT || 0) + dt;
     });
+    if (def.id !== 'ramen' && this.mode !== 'whipping') {
+      for (let i = this.held.length - 1; i >= 0; i--) {
+        const s = this.held[i];
+        if (s.def.slippery && s.heldT > 0.7) {
+          s.state = 'free';
+          s.heldBy = null;
+          s.heldT = 0;
+          this.held.splice(i, 1);
+          events.onSlip?.(s);
+        }
+      }
+      if (!this.held.length && this.mode === 'held') this.mode = 'returning';
+    }
 
     // --- verlet rope follow
     const pts = this.points;

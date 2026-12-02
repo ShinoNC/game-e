@@ -1,14 +1,16 @@
-// core/state.js — the run state machine: title, how-to, night intro,
-// playing, recipe draft, boss intro, victory, game over. One object the
-// whole game reads; screens render from it, the sim mutates it.
+// core/state.js — the run state machine: title, how-to, guide, night intro,
+// playing, paused, recipe draft, boss intro, victory, game over. One
+// object the whole game reads; screens render from it, the sim mutates it.
 
 import { RECIPE_SETS } from '../content/recipes.js';
 
 export const SCREENS = {
   TITLE: 'title',
   HOWTO: 'howto',
+  GUIDE: 'guide',
   NIGHT_INTRO: 'night-intro',
   PLAYING: 'playing',
+  PAUSED: 'paused',
   DRAFT: 'draft',
   BOSS_INTRO: 'boss-intro',
   VICTORY: 'victory',
@@ -23,17 +25,15 @@ export class GameState {
   constructor() {
     this.screen = SCREENS.TITLE;
     this.screenT = 0;
-    // persistent across runs (title screen bookkeeping)
-    this.bestScore = 214880;
-    this.recentRuns = [
-      { pct: 71, result: 'GAME OVER', score: 128450, time: '12:41' },
-      { pct: 57, result: 'GAME OVER', score: 86400, time: '09:37' },
-      { pct: 100, result: 'DAWN!', score: 214880, time: '18:52' },
-    ];
+    // persistent across runs (title screen bookkeeping) — real runs only;
+    // staged screenshots seed their own bookkeeping in stageShot().
+    this.bestScore = 0;
+    this.recentRuns = [];
     this.menuSel = 1; // NEW RUN
     this.runActive = false;
     this.info = null;
     this.dashboard = true;
+    this.nightStart = null; // snapshot for [R] retry-night
     this.resetRun();
   }
 
@@ -49,6 +49,7 @@ export class GameState {
     this.spiritsSlurped = 0;
     this.nightsSurvived = 0;
     this.ownedRecipes = [];
+    this.setsDone = [];
     this.mods = {
       whipDamage: 0, brothMax: 1, splashDamage: 0, reach: 1, armor: 0,
       slowmo: 0, scoreMult: 1, dashCd: 1, chainWindow: 0, slowDur: 1,
@@ -59,7 +60,51 @@ export class GameState {
     this.draftChoices = [];
     this.rerollsLeft = 1;
     this.bossIntroId = null;
+    this.bossDone = false;
     this.koCount = 0;
+    this.nightStart = null;
+  }
+
+  // Snapshot everything a night can change, taken when a fresh night
+  // starts, so [R] retry-night restores the exact night-start numbers.
+  snapshotNightStart() {
+    this.nightStart = {
+      night: this.night,
+      score: this.score,
+      tips: this.tips,
+      lives: this.lives,
+      bossesBeaten: this.bossesBeaten,
+      bestChain: this.bestChain,
+      spiritsSlurped: this.spiritsSlurped,
+      nightsSurvived: this.nightsSurvived,
+      koCount: this.koCount,
+      ownedRecipes: [...this.ownedRecipes],
+      setsDone: [...(this.setsDone || [])],
+      mods: { ...this.mods },
+      armorReady: this.armorReady,
+      runTime: this.runTime,
+    };
+  }
+
+  restoreNightStart() {
+    const s = this.nightStart;
+    if (!s) return false;
+    this.night = s.night;
+    this.score = s.score;
+    this.tips = s.tips;
+    this.lives = s.lives;
+    this.bossesBeaten = s.bossesBeaten;
+    this.bestChain = s.bestChain;
+    this.spiritsSlurped = s.spiritsSlurped;
+    this.nightsSurvived = s.nightsSurvived;
+    this.koCount = s.koCount;
+    this.ownedRecipes = [...s.ownedRecipes];
+    this.setsDone = [...s.setsDone];
+    this.mods = { ...s.mods };
+    this.armorReady = s.armorReady;
+    this.runTime = s.runTime;
+    this.bossDone = false;
+    return true;
   }
 
   applyRecipe(recipe) {
