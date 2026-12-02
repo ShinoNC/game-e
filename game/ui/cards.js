@@ -116,6 +116,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   const choices = state.draftChoices;
   ctx.fillStyle = 'rgba(2,4,16,0.9)';
   ctx.fillRect(0, 0, W, H);
+  labelText(ctx, 'MIDNIGHT SLURP', 24, 38, 16, PALETTE.cream, 'left');
   outlinedText(ctx, 'TONIGHT’S RECIPE', W / 2, 66, 40, PALETTE.amber, 'center');
   // draft runs after a cleared night: state.night is the night just beaten
   const nextNight = Math.min(NIGHTS.length, state.night + 1);

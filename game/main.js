@@ -123,6 +123,7 @@ function startNight(n) {
   state.runActive = true;
   player.hp = 100;
   state.servedThisNight = 0;
+  state.hitThisNight = false;
   const nd = nightDef(n);
   spawnQueue = [];
   for (const [type, count] of nd.roster) for (let i = 0; i < count; i++) spawnQueue.push(type);
@@ -659,6 +660,7 @@ function hurtPlayer(reason) {
     return;
   }
   if (state.mods.slowmo) feel.slowMo(0.35, 1);
+  state.hitThisNight = true; // NO HIT goal unticks on the first real hit
   // early nights hit softer — night 1 teaches, it does not execute
   player.hp -= state.night <= 1 ? 14 : state.night === 2 ? 18 : 22;
   if (player.hp <= 0) {
@@ -760,6 +762,7 @@ function activateMenu(i) {
       ]);
       break;
     case 'GUIDE': state.go(SCREENS.GUIDE); break;
+    case 'MAP': state.mapReturn = SCREENS.TITLE; state.go(SCREENS.MAP); break;
     case 'HOW TO PLAY': state.go(SCREENS.HOWTO); break;
     case 'STATS':
       openInfo('STATS', [
@@ -804,8 +807,6 @@ function menuInput() {
   // later when the cursor drifts onto an item; right-clicks never leak
   // into gameplay either.
   input.takeMousePressed(); input.takeRightPressed();
-  // MAP has no menu pill any more — the M hotkey still opens it.
-  if (input.takeKey('m')) { state.mapReturn = SCREENS.TITLE; state.go(SCREENS.MAP); return; }
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
   }
@@ -821,24 +822,29 @@ function stageShot(name) {
   const stageRun = () => {
     state.score = 128450;
     state.tips = 2340;
-    state.ownedRecipes = ['spring-onion', 'five-spice', 'star-anise', 'ginger-snap', 'soy-glaze', 'rice-wine'];
+    // GOLDEN BROTH is the night-4 draft pick: with SOY GLAZE it puts the
+    // BROTH set at 2/3 — the NEXT SET number the dashboard reports
+    state.ownedRecipes = ['spring-onion', 'five-spice', 'star-anise', 'ginger-snap', 'soy-glaze', 'golden-broth'];
     state.spiritsSlurped = 31;
     state.servedThisNight = 31;
     state.serveTarget = 30;
     state.bestChain = 10;
     state.nightsSurvived = 4;
+    state.bossesBeaten = 1; // THE RAVENOUS WOK fell on night 3
   };
   if (name === 'play') {
     startNight(5);
     state.go(SCREENS.PLAYING);
     state.dashboard = true;
     stageRun();
-    state.nightTime = 19; // DAWN IN 02:41
+    state.nightTime = -12; // DAWN IN 03:12 — clear of the run TIME 12:41
+    // one consistent chain set: CHAIN ×10 → MULT ×6 (1+floor(10/2)) and
+    // FEVER 40% (10/25), with NOODLE TORNADO (rung 8) the latest callout
     scoring.chain = 10;
-    scoring.multiplier = 8;
+    scoring.multiplier = 6;
     scoring.chainT = 1.6;
-    scoring.lastMilestone = 'SPIRIT PINBALL';
-    scoring.lastMilestoneAt = 5;
+    scoring.lastMilestone = 'NOODLE TORNADO';
+    scoring.lastMilestoneAt = 8;
     // warm up the market, then freeze a mid-frenzy moment in the band:
     // chef whipping, Ramen holding two spirits, a third slung mid-flight.
     player.x = 300; player.y = 320;
@@ -864,13 +870,14 @@ function stageShot(name) {
     slung2.vx = 460; slung2.vy = 90; slung2.slungT = 0.8; slung2.spin = 14;
     slung2.bornT = 2;
     spirits.push(slung2);
-    feel.floater(720, 210, '+2,400', '#FFC24A', 28);
+    // the +2,400 sits under the NOODLE TORNADO callout (pushed at the end)
+    feel.floater(512, 324, '+2,400', '#FFC24A', 24);
     const chili = new Spirit('chili', 950, 320, rng, 1.1);
     chili.radius = 50; // 100px demon at the right edge
     chili.bornT = 2;
     spirits.push(chili);
     const rowSpirits = ['bao', 'serpent', 'phantom', 'soda', 'teapot', 'wisp', 'soda'].map((t, i) => {
-      // first spirit sits up-left, clear of Granny Tam's quote box
+      // first spirit sits up-left, clear of Auntie Tam's quote box
       // (bottom-left above the NOODLE RACK band)
       const s = i === 0
         ? new Spirit(t, 150, 300, rng, 1.1)
@@ -899,15 +906,16 @@ function stageShot(name) {
     // the tin reads 2,340 in the draft shot, 1,960 once it is bought
     state.tips = 1960;
     scoring.chain = 10;
-    scoring.multiplier = 8;
-    scoring.lastMilestone = 'SPIRIT PINBALL';
-    scoring.lastMilestoneAt = 5;
+    scoring.multiplier = 6;
+    scoring.lastMilestone = 'NOODLE TORNADO';
+    scoring.lastMilestoneAt = 8;
     // exact dashboard vitals for the staged frame
     broth.value = 62;
     player.hp = 28; // HEARTS 76%
+    state.hitThisNight = true; // hp 28 — the NO HIT goal is already lost
     player.dashCd = 0.75; // STAMINA 40% after the freeze steps
     waveTotal = 30; // SERVED 31/30
-    state.nightTime = 19;
+    state.nightTime = -12;
     // re-pin the staged crowd after the freeze steps so the dashboard
     // chips read SPOOKED ×4 (2 held + 2 slung) and PANIC ×2 (two free
     // spirits inside 130px of the chef at 300,320)
@@ -918,6 +926,9 @@ function stageShot(name) {
     brute.x = 940; brute.y = 470;
     chili.x = 950; chili.y = 320;
     boss.hp = 56; boss.phase = 1;
+    // the one big juice callout, frozen mid-pop under the boss bar —
+    // the same NOODLE TORNADO rung the chain just crossed
+    feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 54, rot: -0.07, y: 298, life: 1.15, maxLife: 1.15 });
   } else if (name === 'title') {
     state.menuSel = 0; // NEW RUN
     state.bestScore = 96200;
@@ -990,7 +1001,7 @@ function stageShot(name) {
     state.nightStartScores = [0, 12100, 30500, 55400, 86600];
     state.slurpedTypes = ['bao', 'serpent', 'wisp', 'mochi', 'teapot', 'chili'];
     state.runTime = 761; // 12:41
-    state.nightTime = 19;
+    state.nightTime = -12;
     state.go(SCREENS.GAMEOVER);
   }
 }
@@ -1057,7 +1068,9 @@ function render() {
   } else if (inGame) {
     drawHud(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, W }, time);
   }
-  if (!state.dashboard) feel.drawCallouts(ctx, W, H);
+  // callouts are the juice layer — they play over the dashboard too,
+  // in the open scene band between the boss bar and the stalls
+  feel.drawCallouts(ctx, W, H);
   feel.drawFlash(ctx, W, H);
 
   // grain overlay 3%

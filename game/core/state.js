@@ -64,6 +64,7 @@ export class GameState {
     this.bestChain = 0;
     this.spiritsSlurped = 0;
     this.servedThisNight = 0; // KOs this night — the night only clears at serveTarget
+    this.hitThisNight = false; // NO HIT goal: any hurt this night unticks it
     this.serveTarget = 0;
     this.runTips = 0; // tips earned this run (game-over TIPS EARNED)
     this.frenzies = 0; // MIDNIGHT FRENZY activations this run
@@ -101,6 +102,7 @@ export class GameState {
       bestChain: this.bestChain,
       spiritsSlurped: this.spiritsSlurped,
       servedThisNight: this.servedThisNight,
+      hitThisNight: this.hitThisNight,
       serveTarget: this.serveTarget,
       runTips: this.runTips,
       frenzies: this.frenzies,
@@ -131,6 +133,7 @@ export class GameState {
     this.bestChain = s.bestChain;
     this.spiritsSlurped = s.spiritsSlurped;
     this.servedThisNight = s.servedThisNight ?? 0;
+    this.hitThisNight = s.hitThisNight ?? false;
     this.serveTarget = s.serveTarget ?? 0;
     this.runTips = s.runTips ?? 0;
     this.frenzies = s.frenzies ?? 0;

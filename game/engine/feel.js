@@ -88,21 +88,25 @@ export class Feel {
     this.callouts.forEach((c, i) => {
       const t = c.life / c.maxLife;
       const pop = t > 0.85 ? 1 + (t - 0.85) * 2.4 : 1;
-      const y = H * 0.34 + i * 74;
+      const y = c.y ?? (H * 0.34 + i * 74);
+      ctx.save();
+      ctx.translate(W / 2, y);
+      if (c.rot) ctx.rotate(c.rot);
       ctx.globalAlpha = Math.min(1, t * 2.2);
       ctx.font = `700 ${Math.round(c.size * pop)}px SlurpSans, sans-serif`;
       ctx.lineWidth = 10;
-      ctx.strokeStyle = 'rgba(20,20,43,0.92)';
-      ctx.strokeText(c.text, W / 2, y);
+      ctx.strokeStyle = c.outline || 'rgba(20,20,43,0.92)';
+      ctx.strokeText(c.text, 0, 0);
       ctx.fillStyle = c.color;
-      ctx.fillText(c.text, W / 2, y);
+      ctx.fillText(c.text, 0, 0);
       if (c.sub) {
         ctx.font = '700 24px SlurpSans, sans-serif';
         ctx.lineWidth = 6;
-        ctx.strokeText(c.sub, W / 2, y + 34);
+        ctx.strokeText(c.sub, 0, 34);
         ctx.fillStyle = '#FFF3E0';
-        ctx.fillText(c.sub, W / 2, y + 34);
+        ctx.fillText(c.sub, 0, 34);
       }
+      ctx.restore();
     });
     ctx.globalAlpha = 1;
   }

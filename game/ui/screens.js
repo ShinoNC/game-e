@@ -21,10 +21,11 @@ export const MENU_ITEMS = [
   { label: 'CHALLENGES', key: 'G' },
   { label: 'GUIDE', key: 'R' },
   { label: 'STATS', key: 'T' },
+  { label: 'MAP', key: 'M' },
   { label: 'HOW TO PLAY', key: 'H' },
 ];
 
-// Menu pills: x48–352, y320–500, seven pills of 22px with 4px gaps.
+// Menu pills: x48–352, y320–524, eight pills of 22px with 4px gaps.
 export function menuItemRect(i) {
   return { x: 48, y: 320 + i * 26, w: 304, h: 22 };
 }
@@ -291,7 +292,7 @@ export function drawTitle(ctx, W, H, time, state) {
   }
   const runLabel = lit > 0 && lit < 7 ? `${lit}/7 NIGHTS REACHED` : 'SEVEN NIGHTS · ONE DAWN';
   labelText(ctx, runLabel, 282, 298, 16, PALETTE.amber, 'left');
-  // menu pills x48–352 y320–500
+  // menu pills x48–352 y320–524
   MENU_ITEMS.forEach((item, i) => {
     const r = menuItemRect(i);
     const selected = state.menuSel === i;
@@ -378,7 +379,7 @@ export function drawTitle(ctx, W, H, time, state) {
     labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, px + 52, y + 52, 16, ink, 'left');
   });
   // stat boxes on the counter band
-  const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'CALLS'], ['27', 'MEDALS'], ['5', 'TASKS']];
+  const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'VOICES'], ['27', 'MEDALS'], ['5', 'CHALLENGES']];
   stats.forEach(([num, tag], i) => {
     const x = 48 + i * 117;
     ctx.fillStyle = 'rgba(8,6,18,0.88)';
@@ -575,11 +576,25 @@ function gradeFor(score) {
   return 'D';
 }
 
+// 27 medals, each a plain condition over the run's own numbers — the
+// game-over header counts how many this run earned.
+const MEDALS = [
+  (s) => s.spiritsSlurped >= 1, (s) => s.spiritsSlurped >= 50, (s) => s.spiritsSlurped >= 100,
+  (s) => s.spiritsSlurped >= 250, (s) => s.spiritsSlurped >= 500, (s) => s.spiritsSlurped >= 1000,
+  (s) => s.bestChain >= 3, (s) => s.bestChain >= 8, (s) => s.bestChain >= 15, (s) => s.bestChain >= 25,
+  (s) => s.nightsSurvived >= 1, (s) => s.nightsSurvived >= 3, (s) => s.nightsSurvived >= 5, (s) => s.nightsSurvived >= 7,
+  (s) => s.ownedRecipes.length >= 1, (s) => s.ownedRecipes.length >= 3,
+  (s) => s.ownedRecipes.length >= 6, (s) => s.ownedRecipes.length >= 10,
+  (s) => (s.bossesBeaten || 0) >= 1, (s) => (s.bossesBeaten || 0) >= 2, (s) => (s.bossesBeaten || 0) >= 3,
+  (s) => s.score >= 10000, (s) => s.score >= 50000, (s) => s.score >= 100000, (s) => s.score >= 200000,
+  (s) => s.frenzies >= 1, (s) => s.frenzies >= 5,
+];
+
 export function drawGameOver(ctx, W, H, state, time) {
   ctx.fillStyle = 'rgba(2,4,16,0.85)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'THE STALL CLOSES', W / 2, 88, 64, PALETTE.vermillion, 'center');
-  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${nightDef(state.night).name}`, W / 2, 120, 20, PALETTE.cream, 'center');
+  labelText(ctx, `MIDNIGHT SLURP · RUN REPORT · NIGHT ${state.night} · ${nightDef(state.night).name} · SEED ${state.seed ?? 20261202}`, W / 2, 120, 20, PALETTE.cream, 'center');
   labelText(ctx, 'FINAL SCORE', W / 2, 156, 22, PALETTE.amber, 'center');
   outlinedText(ctx, formatScore(state.score), W / 2, 232, 80, PALETTE.amber, 'center');
   if (state.score >= state.bestScore && state.score > 0) {
@@ -641,6 +656,7 @@ export function drawGameOver(ctx, W, H, state, time) {
     bars.push({ n: i + 1, v: Math.max(0, end - starts[i]) });
   }
   panelChrome(ctx, 132, 492, 400, 84, PALETTE.amber, 'SCORE BY NIGHT');
+  labelText(ctx, `MEDALS ${MEDALS.filter((m) => m(state)).length}/27`, 332, 516, 16, PALETTE.cream, 'center');
   labelText(ctx, `= ${formatScore(state.score)}`, 518, 516, 16, PALETTE.amber, 'right');
   if (bars.length) {
     const maxV = Math.max(...bars.map((b) => b.v));
@@ -657,22 +673,25 @@ export function drawGameOver(ctx, W, H, state, time) {
       labelText(ctx, `N${b.n}`, bx + bw / 2, 572, 10, PALETTE.cream, 'center');
     });
   }
-  // SPECIES SLURPED: the nine types, lit once slurped this run
+  // SPECIES SLURPED: the nine types, lit once slurped this run — and
+  // under them the three bosses: felled, seen, or still unknown
   const slurped = state.slurpedTypes || [];
+  const bossesBeaten = state.bossesBeaten || 0;
   panelChrome(ctx, 548, 492, 344, 84, PALETTE.jade, `SPECIES SLURPED ${slurped.length}/9`);
+  labelText(ctx, `BOSSES ${bossesBeaten}/3`, 878, 516, 16, PALETTE.cream, 'right');
   Object.values(SPIRIT_TYPES).forEach((sp, i) => {
-    const cx = 576 + i * 36, cy = 544;
+    const cx = 576 + i * 36, cy = 534;
     const got = slurped.includes(sp.id);
     ctx.save();
     if (!got) ctx.globalAlpha = 0.25;
     ctx.fillStyle = sp.color;
     ctx.beginPath();
-    ctx.arc(cx, cy - 4, 11, Math.PI, 0);
-    ctx.lineTo(cx + 11, cy + 6);
+    ctx.arc(cx, cy - 4, 10, Math.PI, 0);
+    ctx.lineTo(cx + 10, cy + 5);
     ctx.lineTo(cx + 5, cy + 2);
-    ctx.lineTo(cx, cy + 7);
+    ctx.lineTo(cx, cy + 6);
     ctx.lineTo(cx - 5, cy + 2);
-    ctx.lineTo(cx - 11, cy + 6);
+    ctx.lineTo(cx - 10, cy + 5);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.stroke();
@@ -682,6 +701,23 @@ export function drawGameOver(ctx, W, H, state, time) {
     ctx.arc(cx + 4, cy - 4, 1.8, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  });
+  ['wok', 'feast', 'order'].forEach((id, i) => {
+    const def = bossDef(id);
+    const felled = i < bossesBeaten;
+    const seen = state.night >= def.night;
+    const bx = 560 + i * 108, by = 546;
+    ctx.fillStyle = 'rgba(255,243,224,0.06)';
+    ctx.fillRect(bx, by, 104, 24);
+    ctx.strokeStyle = felled ? PALETTE.jade : seen ? PALETTE.amber : 'rgba(255,243,224,0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx, by, 104, 24);
+    ctx.fillStyle = def.color;
+    ctx.beginPath(); ctx.arc(bx + 12, by + 12, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5; ctx.stroke();
+    labelText(ctx, def.name.replace('THE ', '').replace('RAVENOUS ', '').replace('STALE ', '').replace('LAST ', ''), bx + 24, by + 17, 13, PALETTE.cream, 'left');
+    labelText(ctx, felled ? '✓ FELLED' : seen ? 'SEEN' : '??', bx + 98, by + 16, 11,
+      felled ? PALETTE.jade : seen ? PALETTE.amber : 'rgba(255,243,224,0.55)', 'right');
   });
   // three keycap buttons
   const buttons = [['RUN AGAIN', 'ENTER'], ['RETRY NIGHT', 'R'], ['MENU', 'ESC']];

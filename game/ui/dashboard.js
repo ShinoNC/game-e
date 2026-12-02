@@ -8,7 +8,7 @@ import { outlinedText, labelText, formatScore, panelChrome, barMeter } from '../
 import { drawLanternLife } from './hud.js';
 import { NOODLE_DEFS } from '../content/noodles-def.js';
 import { nightDef } from '../content/nights.js';
-import { recipeById } from '../content/recipes.js';
+import { recipeById, setProgress } from '../content/recipes.js';
 import { drawIcon } from './cards.js';
 
 const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
@@ -44,7 +44,11 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillStyle = PALETTE.amber;
   ctx.fillRect(0, 44, W, 2);
   outlinedText(ctx, `NIGHT ${state.night}/7 · ${nd.name}`, 16, 34, 26, PALETTE.cream, 'left');
-  labelText(ctx, `DAWN IN ${state.dawnIn()}`, 380, 30, 18, PALETTE.jade, 'left');
+  // dawn countdown carries the wordmark so every shot is branded
+  const dawnText = `DAWN IN ${state.dawnIn()}`;
+  labelText(ctx, dawnText, 330, 30, 18, PALETTE.jade, 'left');
+  ctx.font = '700 18px Baloo2, sans-serif';
+  labelText(ctx, ' · MIDNIGHT SLURP', 330 + ctx.measureText(dawnText).width, 30, 16, PALETTE.cream, 'left');
   ctx.font = '26px BebasNeue, sans-serif';
   const scoreText = formatScore(state.score);
   const scoreW = ctx.measureText(scoreText).width;
@@ -59,7 +63,11 @@ export function drawDashboard(ctx, view, time) {
   const served = state.servedThisNight;
   const serveTarget = state.serveTarget;
   const hearts = Math.max(0, Math.min(1, ((state.lives - 1) * 100 + player.hp) / 300));
-  const goals = [state.nightsSurvived >= 1, state.bestChain >= 10, (state.bossesBeaten || 0) >= 1, state.night >= 7].filter(Boolean).length;
+  const goals = [state.nightsSurvived >= 1, state.bestChain >= 10, (state.bossesBeaten || 0) >= 1, state.night >= 7, !state.hitThisNight].filter(Boolean).length;
+  // closest unfinished recipe set — the draft depth SYSTEM now reports
+  // instead of repeating THE TIN / COOKBOOK numbers from the bottom band
+  const nextSet = setProgress(state.ownedRecipes).filter((s) => !s.complete)
+    .sort((a, b) => b.have - a.have)[0];
   const chili = nearest(alive, player, 'chili');
   const brute = nearest(alive, player, 'brute');
   const anger = Math.min(100, scoring.chain * 8 + alive.length * 4 + (boss ? 25 : 0));
@@ -74,8 +82,8 @@ export function drawDashboard(ctx, view, time) {
       ['LASSO', `${Math.round(lasso * 100)}%`, lasso, PALETTE.amber],
     ] },
     { x: 268, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
-      ['GOALS', `${goals}/4`, null, PALETTE.amber],
-      ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
+      ['GOALS', `${goals}/5`, null, PALETTE.amber],
+      ['CHAIN', `${state.bestChain >= 10 ? '✓ ' : ''}×${scoring.chain}`, null, PALETTE.jade],
       // SERVED sits in the bottom row so an over-target "+N BONUS" line
       // fits under the value; the value itself never exceeds the target
       ['SERVED', serveTarget > 0 ? `${Math.min(served, serveTarget)}/${serveTarget}${served >= serveTarget ? ' ✓' : ''}` : `${served}`, serveTarget > 0 ? served / serveTarget : 0, PALETTE.amber],
@@ -84,8 +92,8 @@ export function drawDashboard(ctx, view, time) {
     { x: 520, title: 'SYSTEM', accent: PALETTE.jade, rows: [
       ['MULT', `×${scoring.multiplier}`, null, PALETTE.vermillion],
       ['FEVER', `${Math.round(scoring.feverFrac * 100)}%`, scoring.feverFrac, PALETTE.feverRed],
-      ['TIPS', formatScore(state.tips), null, PALETTE.amber],
-      ['RECIPES', `${state.ownedRecipes.length}/18`, null, PALETTE.amber],
+      ['REROLL [X]', String(state.rerollsLeft), null, PALETTE.amber],
+      ['NEXT SET', nextSet ? `${nextSet.have}/3` : '★ SET', null, PALETTE.amber],
     ] },
     { x: 772, title: 'THREATS', accent: PALETTE.vermillion, rows: [
       ['SPIRITS', String(alive.length), null, PALETTE.cream],
@@ -129,12 +137,13 @@ export function drawDashboard(ctx, view, time) {
     outlinedText(ctx, banner, W / 2, 178, 44, bossLive ? PALETTE.cream : PALETTE.amber, 'center');
   }
 
-  // status chips under the boss banner: spirits on the rope / slung,
-  // free spirits closing on the chef, and the score multiplier
+  // status chips under the boss banner: spirits on the rope / slung and
+  // free spirits closing on the chef (the multiplier already lives in
+  // SYSTEM, so no third chip repeats it)
   if (bossLive) {
     const spooked = spirits.filter((s) => s.hp > 0 && (s.state === 'held' || s.state === 'slung')).length;
     const panic = spirits.filter((s) => s.hp > 0 && s.state === 'free' && Math.hypot(s.x - player.x, s.y - player.y) < 130).length;
-    const chips = [`SPOOKED ×${spooked}`, `PANIC ×${panic}`, `×${scoring.multiplier}`];
+    const chips = [`SPOOKED ×${spooked}`, `PANIC ×${panic}`];
     ctx.font = '700 16px Baloo2, sans-serif';
     const widths = chips.map((c) => Math.ceil(ctx.measureText(c).width) + 24);
     const totalW = widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 8;
@@ -182,7 +191,7 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, `PHASE ${boss.phase + 1}`, bx + bw - 12, by + 20, 16, PALETTE.amber, 'right');
   }
 
-  // Granny Tam's quote box — the lantern keeper's warning for this boss,
+  // Auntie Tam's quote box — the lantern keeper's warning for this boss,
   // pinned to the bottom-left above the NOODLE RACK band during boss
   // fights, clear of the chef and the noodle action
   if (bossLive && boss.def.tip) {
@@ -193,7 +202,7 @@ export function drawDashboard(ctx, view, time) {
     ctx.font = '700 13px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.amber;
     ctx.textAlign = 'left';
-    ctx.fillText('GRANNY TAM · LANTERN KEEPER', qx + 14, qy + 24);
+    ctx.fillText('AUNTIE TAM · LANTERN KEEPER', qx + 14, qy + 24);
     ctx.font = '700 14px SlurpVN, sans-serif';
     ctx.fillStyle = PALETTE.cream;
     const words = `“${boss.def.tip}”`.split(' ');
@@ -259,15 +268,14 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, k, x + 54, 582, 16, PALETTE.cream, 'center');
     labelText(ctx, v, x + 54, 604, 15, PALETTE.jade, 'center');
   });
-  // the one counter hint: badge numbers on spirits are NOODLE RACK keys.
-  // A resisted whip lights it up in the counter noodle's colour.
+  // one merged hint line: counter rule + panel keys. A resisted whip
+  // lights it up in the counter noodle's colour.
   const hintHot = state.counterHintT > 0;
   ctx.font = '700 14px SlurpVN, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText("①–④ = counter noodle — wrong noodle can't catch", 24, 626);
+  ctx.fillText("①–④ counter noodle · TAB board · M map · ESC pause", 24, 626);
   ctx.shadowBlur = 0;
-  labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2 + 60, 626, 14, 'rgba(255,243,224,0.7)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');
 }
