@@ -13,6 +13,7 @@ import { StyleMeter } from '../core/style.js';
 import { Scoring } from '../core/scoring.js';
 import { NightEvent, NIGHT_EVENTS } from '../core/events.js';
 import { SYNERGIES, recipeById } from '../content/recipes.js';
+import { NOODLE_DEFS } from '../content/noodles-def.js';
 import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
@@ -246,6 +247,43 @@ export function runSelfTests() {
     sc.chainT = 0.01;
     sc.update(DT);
     if (sc.chain !== 0) return 'guard fired twice inside cooldown';
+    return true;
+  });
+
+  // 13. Unlocks: three medal noodles ride base counter slots, charms
+  //     and the drowner modifier land in resetRun exactly as priced.
+  check('unlocks', () => {
+    if (NOODLE_DEFS.length !== 7) return `noodles=${NOODLE_DEFS.length}`;
+    const ids = new Set(NOODLE_DEFS.map((n) => n.id));
+    for (const n of NOODLE_DEFS) {
+      if (n.countsAs && !ids.has(n.countsAs)) return `countsAs ${n.countsAs} missing`;
+    }
+    const gated = NOODLE_DEFS.filter((n) => n.medals);
+    if (gated.length !== 3 || gated.map((n) => n.medals).join(',') !== '8,14,20') return 'medal gates wrong';
+    const st = new GameState();
+    st.lifeMedals = 25;
+    st.resetRun();
+    if (st.lives !== 4) return `lantern charm lives=${st.lives}`;
+    if (st.mods.chainWindow !== 0.5) return `chain charm=${st.mods.chainWindow}`;
+    st.modifiers.drowner = true;
+    st.resetRun();
+    if (st.lives !== 1 || st.mods.scoreMult !== 2) return `drowner lives=${st.lives} mult=${st.mods.scoreMult}`;
+    // counter law through countsAs: WHISK catches a RAMEN-weak spirit,
+    // LAVA (udon slot) cannot
+    const rng2 = new Rng(7);
+    const weak = new Spirit('bao', 300, 300, rng2, 1);
+    const mk = (defId) => {
+      const s = new Spirit(weak.type, 300, 300, rng2, 1);
+      const lasso = new NoodleLasso(noodleById(defId));
+      lasso.mode = 'flying';
+      lasso.tipX = 300; lasso.tipY = 300; lasso.goalX = 300; lasso.goalY = 300;
+      lasso.update(DT, 300, 340, 300, 340, [s], { catchRadius: 1 }, NO_EVENTS);
+      return s.state === 'held';
+    };
+    if (weak.def.weakTo === 'ramen') {
+      if (!mk('whisk')) return 'whisk failed ramen catch';
+      if (mk('lava')) return 'lava caught ramen spirit';
+    }
     return true;
   });
 

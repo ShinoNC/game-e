@@ -244,18 +244,24 @@ export function drawDashboard(ctx, view, time) {
   for (const dx of [472, 628, 772, 888]) {
     ctx.beginPath(); ctx.moveTo(dx, 546); ctx.lineTo(dx, 606); ctx.stroke();
   }
-  // noodle rack — a control, not a stat: which noodle is in hand
+  // noodle rack — a control, not a stat: which noodle is in hand.
+  // Seven slots (4 base + 3 medal unlocks); locked slots stay dim and
+  // carry their medal price instead of a tag.
   labelText(ctx, 'NOODLE RACK', 28, 560, 13, PALETTE.amber, 'left');
   NOODLE_DEFS.forEach((n, i) => {
-    const x = 28 + i * 110, y = 566;
+    const x = 28 + i * 62, y = 566;
     const active = i === noodleIdx;
+    const locked = (state.lifeMedals || 0) < (n.medals || 0);
+    ctx.globalAlpha = locked ? 0.45 : 1;
     ctx.fillStyle = active ? PALETTE.amber : 'rgba(255,243,224,0.08)';
-    ctx.fillRect(x, y, 104, 38);
+    ctx.fillRect(x, y, 58, 38);
     ctx.strokeStyle = active ? PALETTE.cream : '#000000';
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, 104, 38);
-    labelText(ctx, `${i + 1} ${n.name}`, x + 52, y + 18, 14, active ? '#14142B' : PALETTE.cream, 'center');
-    labelText(ctx, n.tag, x + 52, y + 32, 10, active ? '#14142B' : n.glow, 'center');
+    ctx.strokeRect(x, y, 58, 38);
+    const short = n.name === 'CELLOPHANE' ? 'CELLO' : n.name;
+    labelText(ctx, `${i + 1} ${short}`, x + 29, y + 17, 11, active ? '#14142B' : PALETTE.cream, 'center');
+    labelText(ctx, locked ? `${n.medals} MEDALS` : n.tag, x + 29, y + 31, 8, active ? '#14142B' : n.glow, 'center');
+    ctx.globalAlpha = 1;
   });
   // broth: the splash resource
   labelText(ctx, 'BROTH', 484, 560, 13, PALETTE.amber, 'left');

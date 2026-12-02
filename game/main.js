@@ -344,7 +344,15 @@ const events = {
   onWhipHit(s) {
     audio.whip();
     applyWhipDamage(s);
-    if (noodle.def.special === 'lightning') chainLightning(s, 1);
+    if (noodle.def.special === 'lightning' || noodle.def.special === 'tether') chainLightning(s, 1);
+    // LAVA: the molten rope scorches the floor and burns the crowd
+    if (noodle.def.special === 'lava') {
+      stains.fire(s.x, s.y + s.radius * 0.5, rng);
+      for (const n of spirits) {
+        if (n === s || n.state !== 'free' || n.hp <= 0) continue;
+        if (dist(s.x, s.y, n.x, n.y) < 60) damageSpirit(n, 1, 'burn');
+      }
+    }
     const kb = noodle.def.knockback * state.mods.knockback;
     const d = dist(player.x, player.y, s.x, s.y) || 1;
     s.x += ((s.x - player.x) / d) * kb * 0.06;
@@ -381,7 +389,7 @@ const events = {
     // BEST tracks the live score too — a run that ends without
     // finishRun (quit to title mid-run) must not leave BEST at 0
     if (state.score > state.bestScore) state.bestScore = state.score;
-    const tipGain = Math.round((gained / 4) * (hasSynergy('sweet-tooth') ? 1.25 : 1));
+    const tipGain = Math.round((gained / 4) * (hasSynergy('sweet-tooth') ? 1.25 : 1) * ((state.lifeMedals || 0) >= 15 ? 1.1 : 1));
     state.tips += tipGain;
     state.runTips += tipGain;
     state.lifeTips += tipGain;
@@ -521,7 +529,7 @@ function damageSpirit(s, amount, source, noodleId) {
   // noodle — whip, sling, wall bounce, splash or lightning — deals zero
   // damage: the spirit shudders, its badge pulses and the HUD hint lights
   // up in the counter colour, but its HP does not move.
-  const effNoodle = noodleId ?? noodle.def.id;
+  const effNoodle = noodleId ?? (noodle.def.countsAs || noodle.def.id);
   if (s.def.weakTo && effNoodle !== s.def.weakTo) {
     resistFeedback(s);
     return;
@@ -551,7 +559,7 @@ function applyWhipDamage(s) {
   // full whip damage on paper — damageSpirit's counter gate zeroes it
   // (with shudder + hint feedback) when this noodle is not the counter
   const dmg = whipDamageNow();
-  if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
+  if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.countsAs || noodle.def.id);
 }
 
 // CELLOPHANE's signature: an arc that jumps from the struck spirit to up
@@ -560,7 +568,7 @@ function chainLightning(from, dmg) {
   const targets = spirits
     .filter((t) => t !== from && t.state === 'free' && t.hp > 0 && dist(from.x, from.y, t.x, t.y) < 190)
     .sort((a, b) => dist(from.x, from.y, a.x, a.y) - dist(from.x, from.y, b.x, b.y))
-    .slice(0, 3);
+    .slice(0, noodle.def.chainTargets || 3);
   for (const t of targets) {
     particles.sparks(t.x, t.y, 6, rng, noodle.def.glow);
     feel.floater(t.x, t.y - 26, '⚡', noodle.def.glow, 18);
@@ -576,9 +584,15 @@ function updatePlaying(dt, demo = false) {
   const mods = state.mods;
   const nd = nightDef(state.night);
 
-  // noodle switch
-  for (let i = 0; i < 4; i++) {
+  // noodle switch (keys 5–7 are medal unlocks — locked ones say so)
+  for (let i = 0; i < NOODLE_DEFS.length; i++) {
     if (input.takeKey(String(i + 1))) {
+      const need = NOODLE_DEFS[i].medals || 0;
+      if ((state.lifeMedals || 0) < need) {
+        feel.floater(player.x, player.y - 48, `${NOODLE_DEFS[i].name} — LOCKED · ${need} MEDALS`, '#FF5A3C', 16);
+        audio.hurt();
+        continue;
+      }
       noodleIdx = i;
       noodle.setDef(NOODLE_DEFS[i]);
       feel.floater(player.x, player.y - 48, NOODLE_DEFS[i].name, NOODLE_DEFS[i].glow, 18);
@@ -716,10 +730,14 @@ function updatePlaying(dt, demo = false) {
       }
     }
   }
-  if (input.takeKey(' ') && broth.trySplash(mods)) {
-    audio.splash();
-    particles.droplets(player.x, player.y, 26, rng);
-    feel.feedback('small');
+  if (input.takeKey(' ')) {
+    if (state.modifiers?.pacifist) {
+      feel.floater(player.x, player.y - 48, 'PACIFIST BROTH — NO SPLASH', '#9EC1FF', 15);
+    } else if (broth.trySplash(mods)) {
+      audio.splash();
+      particles.droplets(player.x, player.y, 26, rng);
+      feel.feedback('small');
+    }
   }
   noodle.update(dt, player.handX, player.handY, player.x, player.y, spirits, mods, events);
   }
@@ -1682,6 +1700,9 @@ function step(dt) {
       if (!SHOT) {
         if (input.takeKey('[')) cycleSkin(-1);
         if (input.takeKey(']')) cycleSkin(1);
+        // difficulty modifiers: [D] drowner, [P] pacifist broth
+        if (input.takeKey('d')) { state.modifiers.drowner = !state.modifiers.drowner; audio.snag(); }
+        if (input.takeKey('p')) { state.modifiers.pacifist = !state.modifiers.pacifist; audio.snag(); }
         menuInput();
       }
       if (state.screen !== SCREENS.TITLE) break;

@@ -351,7 +351,7 @@ export function drawTitle(ctx, W, H, time, state) {
   // above reads them) but the title shows no run history panel — the
   // right side stays open sky over the hero stall
   // stat boxes on the counter band
-  const stats = [['7', 'NIGHTS'], ['4', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'VOICES'], ['27', 'MEDALS'], ['5', 'CHALLENGES']];
+  const stats = [['7', 'NIGHTS'], ['7', 'NOODLES'], ['9', 'SPIRITS'], ['18', 'RECIPES'], ['3', 'BOSSES'], ['32', 'VOICES'], ['27', 'MEDALS'], ['5', 'CHALLENGES']];
   stats.forEach(([num, tag], i) => {
     const x = 48 + i * 117;
     ctx.fillStyle = 'rgba(8,6,18,0.88)';
@@ -362,6 +362,9 @@ export function drawTitle(ctx, W, H, time, state) {
     outlinedText(ctx, num, x + 54, 566, 30, PALETTE.amber, 'center');
     labelText(ctx, tag, x + 54, 582, 16, PALETTE.cream, 'center');
   });
+  // difficulty modifiers, toggled on the title with [D] / [P]
+  const mods = state.modifiers || {};
+  labelText(ctx, `MODIFIERS — [D] DROWNER ${mods.drowner ? 'ON' : 'OFF'} · [P] PACIFIST ${mods.pacifist ? 'ON' : 'OFF'}`, 976, 512, 15, PALETTE.lanternHot, 'right');
   // medal unlocks on the title: current chef skin (cycle with [ ]) and
   // the broth charm once 10 medals are banked across finished runs
   const skin = SKINS[state.skinIdx || 0];

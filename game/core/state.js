@@ -60,6 +60,9 @@ export class GameState {
     this.lifeMedals = 0;
     this.dailyBest = null; // { seed, score }
     this.skinIdx = 0;
+    // title-screen difficulty modifiers, toggled with [D] / [P]:
+    // drowner = one lantern, double score; pacifist = no broth splash
+    this.modifiers = { drowner: false, pacifist: false };
     this.menuSel = 0; // NEW RUN
     this.runActive = false;
     this.mode = 'run'; // 'run' (7 nights) | 'bossrush' (straight to the night-3 boss)
@@ -111,6 +114,13 @@ export class GameState {
       slingSpeed: 1, knockback: 1, feverDur: 1, spiritSlow: 1,
       bossDamage: 1, catchRadius: 1, bonusSpark: 0, reel: 1,
     };
+    // medal charms (session meta): CHAIN CHARM at 20 banked medals
+    // stretches every chain window by half a second
+    if ((this.lifeMedals || 0) >= 20) this.mods.chainWindow += 0.5;
+    // DROWNER modifier: one lantern, double score
+    if (this.modifiers?.drowner) { this.lives = 1; this.mods.scoreMult = 2; }
+    // LANTERN CHARM at 25 banked medals: one extra lantern per run
+    else if ((this.lifeMedals || 0) >= 25) this.lives += 1;
     this.armorReady = false;
     this.draftChoices = [];
     this.rerollsLeft = 1;

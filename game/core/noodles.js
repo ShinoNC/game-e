@@ -121,6 +121,8 @@ export class NoodleLasso {
 
   update(dt, handX, handY, chefX, chefY, spirits, mods, events) {
     const def = this.def;
+    // medal unlocks ride on a base noodle's counter slot (countsAs)
+    const effId = def.countsAs || def.id;
     // a held spirit KO'd by the whip itself drops off the rope at once
     if (this.held.some((s) => s.hp <= 0)) {
       this.held = this.held.filter((s) => s.hp > 0);
@@ -151,8 +153,8 @@ export class NoodleLasso {
       if (def.special !== 'double' || this.held.length >= 2) return;
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0) continue;
-        if (s.def.weakTo && s.def.weakTo !== def.id) continue;
-        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
+        if (s.def.weakTo && s.def.weakTo !== effId) continue;
+        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && effId !== 'somen' ? 0.5 : 1);
         if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
           s.state = 'held';
           s.heldBy = this;
@@ -175,13 +177,13 @@ export class NoodleLasso {
       const maxHeld = def.special === 'double' ? 2 : 1;
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0) continue;
-        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && def.id !== 'somen' ? 0.5 : 1);
+        const catchR = def.catchRadius * mods.catchRadius * (s.def.fast && effId !== 'somen' ? 0.5 : 1);
         if (dist(this.tipX, this.tipY, s.x, s.y) < catchR + s.radius * 0.6) {
           // counter rule: a wrong noodle cannot catch at all — the spirit
           // slips off the rope and the tip flies on (feedback via event).
           // The tip crosses the catch circle over several frames, so the
           // slip feedback is rate-limited per spirit: one flash per pass.
-          if (s.def.weakTo && s.def.weakTo !== def.id) {
+          if (s.def.weakTo && s.def.weakTo !== effId) {
             if (!(s.wrongCatchT > 0)) {
               s.wrongCatchT = 0.5;
               events.onWrongCatch?.(s);
@@ -233,7 +235,7 @@ export class NoodleLasso {
       // whip strikes every free spirit the held one sweeps through
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0 || s.whipHitT > 0) continue;
-        if (dist(this.tipX, this.tipY, s.x, s.y) < s.radius + 34) {
+        if (dist(this.tipX, this.tipY, s.x, s.y) < s.radius + (def.whipRadius || 34)) {
           s.whipHitT = 0.35;
           this.whipHits += 1;
           events.onWhipHit?.(s, this.held[0]);
