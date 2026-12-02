@@ -344,8 +344,11 @@ const events = {
     const d = dist(player.x, player.y, s.x, s.y) || 1;
     s.x += ((s.x - player.x) / d) * kb * 0.06;
     s.y += ((s.y - player.y) / d) * kb * 0.06;
-    // medium tier: chef + victim hold for 55ms, the market plays on
-    feel.feedback('medium', { freeze: [player, s] });
+    // medium tier, but the freeze deepens with the combo and the shake
+    // grows with every body this swing has already ploughed through
+    const hs = 0.055 + Math.min(0.045, scoring.chain * 0.004);
+    const trauma = 0.35 + Math.min(0.3, Math.max(0, noodle.whipHits - 1) * 0.1);
+    feel.feedback('medium', { freeze: [player, s], hitStop: hs, trauma });
   },
   onKO(s, source) {
     state.spiritsSlurped += 1;
@@ -389,6 +392,10 @@ const events = {
     }
     if (scoring.chain >= 5) camera.punch(0.03);
     audio.slap();
+    // pitch ladder: each KO in the chain climbs the pentatonic scale
+    audio.koNote(scoring.chain);
+    // the night's final serve lands in slow motion — 300ms at 0.3×
+    if (state.serveTarget > 0 && state.servedThisNight >= state.serveTarget) feel.slowMo(0.3, 0.3);
   },
   onArmorClang(s) {
     particles.sparks(s.x, s.y, 5, rng, '#FFD166');
@@ -714,9 +721,12 @@ function updatePlaying(dt, demo = false) {
     if ((s.freezeT || 0) > 0) { s.freezeT -= dt; continue; }
     s.update(dt, player, rng, events, mods);
   }
+  stains.update(dt);
   // slung pinball collisions
   for (const s of spirits) {
     if (s.state !== 'slung' || s.hp <= 0 || (s.freezeT || 0) > 0) continue;
+    // an AGED shot drags a two-second fire trail behind it
+    if (s.agedShot) stains.fire(s.x, s.y + s.radius * 0.5, rng);
     for (const t of spirits) {
       if (t === s || t.state !== 'free' || t.hp <= 0 || (t.freezeT || 0) > 0) continue;
       if (dist(s.x, s.y, t.x, t.y) < s.radius + t.radius) {

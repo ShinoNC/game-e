@@ -47,10 +47,10 @@ export class Feel {
   // freeze lists the attacker + victim entities to hold for the tier's
   // hit-stop (the rest of the sim keeps running); shake:false skips
   // the trauma add for moments that only want the freeze or burst.
-  feedback(tier, { x, y, color = '#FFD166', field = null, rng = null, freeze = [], shake = true } = {}) {
+  feedback(tier, { x, y, color = '#FFD166', field = null, rng = null, freeze = [], shake = true, hitStop = null, trauma = null } = {}) {
     const t = FEEDBACK_TIERS[tier] || FEEDBACK_TIERS.small;
-    if (shake) this.trauma = Math.min(1, this.trauma + t.trauma);
-    const hs = t.hitStop * TUNING.hitStopScale;
+    if (shake) this.trauma = Math.min(1, this.trauma + (trauma ?? t.trauma));
+    const hs = (hitStop ?? t.hitStop) * TUNING.hitStopScale;
     if (hs > 0) {
       for (const e of freeze) if (e) e.freezeT = Math.max(e.freezeT || 0, hs);
     }
