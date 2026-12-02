@@ -13,11 +13,11 @@ export function cardRects() {
   return [32, 360, 688].map((x) => ({ x, y: 96, w: 304, h: 296 }));
 }
 
-export function drawIcon(ctx, icon, x, y, r) {
+export function drawIcon(ctx, icon, x, y, r, color = PALETTE.amber) {
   ctx.save();
   ctx.translate(x, y);
-  ctx.strokeStyle = PALETTE.amber;
-  ctx.fillStyle = PALETTE.amber;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = 4;
   ctx.lineCap = 'round';
   switch (icon) {
@@ -31,11 +31,19 @@ export function drawIcon(ctx, icon, x, y, r) {
       ctx.fill();
       break;
     case 'bowl':
+      // small serving bowl: rim line, curved body, two steam wisps
       ctx.beginPath();
-      ctx.arc(0, 0, r, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.arc(0, -r * 0.1, r, 0.12 * Math.PI, 0.88 * Math.PI);
       ctx.closePath();
       ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-r, -r * 0.2); ctx.lineTo(r, -r * 0.2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r, -r * 0.1); ctx.lineTo(r, -r * 0.1); ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.35, -r * 0.35);
+      ctx.quadraticCurveTo(-r * 0.5, -r * 0.7, -r * 0.35, -r * 1.0);
+      ctx.moveTo(r * 0.3, -r * 0.35);
+      ctx.quadraticCurveTo(r * 0.45, -r * 0.7, r * 0.3, -r * 1.0);
+      ctx.stroke();
       break;
     case 'coil':
       ctx.beginPath();

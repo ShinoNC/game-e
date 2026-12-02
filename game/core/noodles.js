@@ -235,31 +235,46 @@ export class NoodleLasso {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // glow underlay
-    ctx.strokeStyle = fever ? 'rgba(255,90,60,0.55)' : 'rgba(255,209,102,0.35)';
-    ctx.lineWidth = this.def.thickness + 7;
-    ctx.beginPath();
-    ctx.moveTo(this.points[0].x, this.points[0].y);
-    for (let i = 1; i < this.points.length; i++) {
-      const p = this.points[i], q = this.points[i - 1];
-      ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
-    }
-    ctx.stroke();
-    // noodle body
+    const trace = () => {
+      ctx.beginPath();
+      ctx.moveTo(this.points[0].x, this.points[0].y);
+      for (let i = 1; i < this.points.length; i++) {
+        const p = this.points[i], q = this.points[i - 1];
+        ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
+      }
+      ctx.stroke();
+    };
+    // two-layer glow: a wide amber halo under a bright jade core, so the
+    // living noodle reads as a lit strand across the whole market
+    ctx.strokeStyle = fever ? 'rgba(255,90,60,0.5)' : 'rgba(255,179,71,0.30)';
+    ctx.lineWidth = this.def.thickness + 11;
+    trace();
+    ctx.strokeStyle = fever ? 'rgba(255,90,60,0.55)' : 'rgba(255,209,102,0.38)';
+    ctx.lineWidth = this.def.thickness + 6;
+    trace();
+    // noodle body in the noodle's own colour
     ctx.strokeStyle = this.def.color;
     ctx.lineWidth = this.def.thickness;
-    ctx.beginPath();
-    ctx.moveTo(this.points[0].x, this.points[0].y);
-    for (let i = 1; i < this.points.length; i++) {
-      const p = this.points[i], q = this.points[i - 1];
-      ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
-    }
-    ctx.stroke();
-    // tip knot
+    trace();
+    // bright jade core line down the middle
+    ctx.strokeStyle = fever ? '#FFD166' : this.def.glow;
+    ctx.lineWidth = Math.max(2, this.def.thickness * 0.45);
+    trace();
+    // tip knot + sparkle star
     ctx.fillStyle = this.def.glow;
     ctx.beginPath();
     ctx.arc(this.tipX, this.tipY, this.def.thickness * 0.9, 0, Math.PI * 2);
     ctx.fill();
+    const spark = 0.7 + 0.3 * Math.sin(time * 9);
+    const sr = (this.def.thickness + 7) * spark;
+    ctx.strokeStyle = 'rgba(255,243,224,0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(this.tipX - sr, this.tipY);
+    ctx.lineTo(this.tipX + sr, this.tipY);
+    ctx.moveTo(this.tipX, this.tipY - sr);
+    ctx.lineTo(this.tipX, this.tipY + sr);
+    ctx.stroke();
     ctx.restore();
   }
 }

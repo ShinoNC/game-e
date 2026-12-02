@@ -161,7 +161,7 @@ export class Spirit {
     return true;
   }
 
-  draw(ctx, time) {
+  draw(ctx, time, opts = {}) {
     const bob = Math.sin(this.wobble) * 3;
     // resisted whip: the spirit shudders in place instead of wearing text
     const shudder = this.resistT > 0 ? Math.sin(time * 46) * 2.5 : 0;
@@ -171,6 +171,15 @@ export class Spirit {
     ctx.save();
     ctx.translate(x, y);
     if (this.state === 'slung') ctx.rotate(time * this.spin);
+    // counter ring under spirits that carry no number badge: jade when
+    // the equipped noodle can catch it, grey when it would resist
+    if (opts.ring) {
+      ctx.strokeStyle = opts.ring === 'jade' ? 'rgba(87,230,196,0.55)' : 'rgba(160,165,185,0.45)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(0, r * 0.98, r * 1.08, r * 0.34, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // hard shadow: parallelogram skewed 30°, 1.8× height
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.beginPath();
@@ -201,28 +210,127 @@ export class Spirit {
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
     ctx.stroke();
-    // type marks
+    // type marks — one silhouette feature per species, readable at 512px
     ctx.fillStyle = 'rgba(20,20,43,0.85)';
-    if (this.type === 'teapot') {
+    if (this.type === 'bao') {
+      // bun pleats: three pinched arcs + twist knob on top
+      ctx.strokeStyle = 'rgba(120,90,40,0.8)';
+      ctx.lineWidth = 2.6;
+      for (const fx of [-0.45, 0, 0.45]) {
+        ctx.beginPath();
+        ctx.arc(fx * r, -r * 0.92, r * 0.24, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#C8A05A';
+      ctx.beginPath(); ctx.arc(0, -r * 1.12, r * 0.13, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.stroke();
+    } else if (this.type === 'teapot') {
+      // lid + knob, spout on the right flank, handle arc on the left
+      ctx.fillStyle = 'rgba(20,20,43,0.85)';
       ctx.fillRect(-r * 0.5, -r * 1.25, r, r * 0.3);
       ctx.beginPath(); ctx.arc(0, -r * 1.3, r * 0.22, 0, Math.PI * 2); ctx.fill();
-    } else if (this.type === 'serpent') {
-      ctx.strokeStyle = '#8A5A2A';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-r * 1.3, r * 0.4); ctx.lineTo(r * 1.3, -r * 0.5); ctx.stroke();
-    } else if (this.type === 'chili') {
-      ctx.fillStyle = '#2A7F3A';
-      ctx.beginPath(); ctx.ellipse(0, -r * 1.05, r * 0.3, r * 0.16, 0.4, 0, Math.PI * 2); ctx.fill();
-    } else if (this.type === 'brute') {
-      ctx.strokeStyle = '#8A6A3A';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.92, 0.3, Math.PI - 0.3); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, r * 0.92, Math.PI + 0.3, Math.PI * 2 - 0.3); ctx.stroke();
-    } else if (this.type === 'phantom') {
-      ctx.strokeStyle = '#5A4A8A';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.82, -r * 0.3);
+      ctx.lineTo(r * 1.45, -r * 0.62);
+      ctx.lineTo(r * 1.3, -r * 0.05);
+      ctx.lineTo(r * 0.9, r * 0.12);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(20,20,43,0.85)';
       ctx.lineWidth = 3.4;
-      ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 1.35); ctx.lineTo(r * 0.4, r * 0.2); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(r * 0.5, -r * 1.35); ctx.lineTo(-r * 0.4, r * 0.2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(-r * 0.95, -r * 0.1, r * 0.42, Math.PI * 0.6, Math.PI * 1.5); ctx.stroke();
+    } else if (this.type === 'serpent') {
+      // the skewer through the body, pointed tip up-right
+      ctx.strokeStyle = '#8A5A2A';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-r * 1.35, r * 0.45); ctx.lineTo(r * 1.35, -r * 0.55); ctx.stroke();
+      ctx.fillStyle = '#C8C8D8';
+      ctx.beginPath();
+      ctx.moveTo(r * 1.35, -r * 0.55);
+      ctx.lineTo(r * 1.05, -r * 0.62);
+      ctx.lineTo(r * 1.2, -r * 0.32);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#E63946';
+      ctx.beginPath(); ctx.arc(-r * 1.35, r * 0.45, r * 0.14, 0, Math.PI * 2); ctx.fill();
+    } else if (this.type === 'wisp') {
+      // flame tail flickering under the ghost hem
+      const fl = Math.sin(time * 9 + this.wobble * 2) * r * 0.08;
+      ctx.fillStyle = '#FF7A3C';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.34, r * 0.6);
+      ctx.quadraticCurveTo(-r * 0.1 + fl, r * 1.05, fl, r * 1.3);
+      ctx.quadraticCurveTo(r * 0.12 + fl, r * 1.02, r * 0.34, r * 0.6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#FFD166';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.16, r * 0.62);
+      ctx.quadraticCurveTo(fl * 0.6, r * 0.95, fl * 0.6, r * 1.08);
+      ctx.quadraticCurveTo(r * 0.16, r * 0.9, r * 0.16, r * 0.62);
+      ctx.closePath(); ctx.fill();
+    } else if (this.type === 'mochi') {
+      // a drip stretching off the bottom, about to fall
+      const stretch = 1 + 0.18 * Math.sin(time * 3 + this.wobble);
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.16, r * 0.62);
+      ctx.quadraticCurveTo(-r * 0.2, r * 0.62 + r * 0.42 * stretch, 0, r * 0.62 + r * 0.52 * stretch);
+      ctx.quadraticCurveTo(r * 0.2, r * 0.62 + r * 0.42 * stretch, r * 0.16, r * 0.62);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(-r * 0.05, r * 0.62 + r * 0.3 * stretch, r * 0.05, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
+    } else if (this.type === 'phantom') {
+      // two long chopstick arms angled down from the shoulders
+      ctx.strokeStyle = '#5A4A8A';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-r * 0.85, -r * 0.1); ctx.lineTo(-r * 1.5, r * 0.75); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.85, -r * 0.1); ctx.lineTo(r * 1.5, r * 0.75); ctx.stroke();
+      ctx.strokeStyle = '#8A7AC8';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-r * 0.85, -r * 0.1); ctx.lineTo(-r * 1.5, r * 0.75); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * 0.85, -r * 0.1); ctx.lineTo(r * 1.5, r * 0.75); ctx.stroke();
+    } else if (this.type === 'soda') {
+      // fizz bubbles rising through the body
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      for (let i = 0; i < 3; i++) {
+        const ph = (time * 0.9 + i * 0.37 + this.wobble * 0.1) % 1;
+        const bx2 = (i - 1) * r * 0.34 + Math.sin(ph * 9 + i) * 2;
+        const by2 = r * 0.45 - ph * r * 1.1;
+        ctx.beginPath(); ctx.arc(bx2, by2, r * (0.09 + ph * 0.08), 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (this.type === 'chili') {
+      // demon horns + a flame tuft between them
+      ctx.fillStyle = '#7A1F1F';
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(sgn * r * 0.55, -r * 0.82);
+        ctx.lineTo(sgn * r * 0.95, -r * 1.35);
+        ctx.lineTo(sgn * r * 0.3, -r * 1.05);
+        ctx.closePath(); ctx.fill();
+      }
+      const fl = Math.sin(time * 10 + this.wobble) * r * 0.06;
+      ctx.fillStyle = '#FF7A3C';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.2, -r * 0.95);
+      ctx.quadraticCurveTo(fl, -r * 1.3, fl, -r * 1.45);
+      ctx.quadraticCurveTo(r * 0.18, -r * 1.2, r * 0.2, -r * 0.95);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#2A7F3A';
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.98, r * 0.3, r * 0.13, 0.4, 0, Math.PI * 2); ctx.fill();
+    } else if (this.type === 'brute') {
+      // riveted crust plates across the shoulders
+      ctx.fillStyle = '#8A6A3A';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2.5;
+      for (const [px, py, pw] of [[-0.62, -0.72, 0.5], [0.12, -0.78, 0.5], [-0.25, -0.45, 0.5]]) {
+        ctx.beginPath();
+        ctx.roundRect(px * r, py * r, pw * r, r * 0.34, 4);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#3E281C';
+        ctx.beginPath(); ctx.arc((px + pw / 2) * r, (py + 0.17) * r, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#8A6A3A';
+      }
     }
     // face — glow eyes at least 18px across (glow disc + bright core)
     const look = this.state === 'held' ? 0 : 2;
@@ -265,7 +373,9 @@ export class Spirit {
     // counter hint: a badge in the counter noodle's glow colour with its
     // key number (matches the NOODLE RACK 1–4), so the player knows
     // which noodle to switch to. A resisted whip pulses the badge bigger.
-    if (this.def.weakTo && this.state !== 'held') {
+    // Badges are rationed (opts.badge, max 4 on screen — targeted spirits
+    // and counter suggestions); the rest wear the ground ring instead.
+    if (this.def.weakTo && this.state !== 'held' && opts.badge !== false) {
       const counter = noodleById(this.def.weakTo);
       const by = -r - 26;
       const br = this.resistT > 0 ? 13 : 10;

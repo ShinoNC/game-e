@@ -6,14 +6,21 @@ import { PALETTE, withAlpha, shade } from '../engine/palette.js';
 
 export class Market {
   constructor(rng) {
-    this.buildings = [];
-    let x = -20;
-    while (x < 1060) {
-      const w = rng.range(60, 130);
-      const h = rng.range(70, 170);
-      this.buildings.push({ x, w, h, roof: rng.chance(0.5), lit: rng.chance(0.6) });
-      x += w + rng.range(4, 18);
+    // three skyline layers for depth: far silhouettes sit higher and
+    // fainter, the near layer is almost black against the stalls
+    this.skylineLayers = [];
+    for (let layer = 0; layer < 3; layer++) {
+      const buildings = [];
+      let x = -20 - layer * 30;
+      while (x < 1100) {
+        const w = rng.range(60, 130) * (1 - layer * 0.12);
+        const h = rng.range(70, 170) * (1 + layer * 0.18);
+        buildings.push({ x, w, h, roof: rng.chance(0.5), lit: layer === 2 && rng.chance(0.6) });
+        x += w + rng.range(4, 18);
+      }
+      this.skylineLayers.push(buildings);
     }
+    this.buildings = this.skylineLayers[2];
     this.stalls = [];
     for (let i = 0; i < 6; i++) {
       this.stalls.push({ x: 60 + i * 168 + rng.range(-14, 14), w: rng.range(96, 128), red: i % 2 === 0 });
@@ -70,32 +77,45 @@ export class Market {
 
   drawSkyline(ctx, H) {
     const base = 252;
-    ctx.fillStyle = '#23234A';
-    for (const b of this.buildings) {
-      ctx.fillRect(b.x, base - b.h, b.w, b.h);
-      if (b.roof) {
-        ctx.beginPath();
-        ctx.moveTo(b.x - 6, base - b.h);
-        ctx.lineTo(b.x + b.w / 2, base - b.h - 20);
-        ctx.lineTo(b.x + b.w + 6, base - b.h);
-        ctx.closePath();
-        ctx.fill();
-      }
-      if (b.lit) {
-        ctx.fillStyle = 'rgba(255,209,102,0.75)';
-        for (let wy = base - b.h + 14; wy < base - 14; wy += 22) {
-          for (let wx = b.x + 10; wx < b.x + b.w - 10; wx += 18) {
-            if (((wx * 7 + wy * 13) % 5) < 2) ctx.fillRect(wx, wy, 7, 9);
-          }
+    // far → near: pale indigo, deep indigo, near-black
+    const layerColors = ['#151530', '#101026', '#0A0A1C'];
+    const layerBases = [236, 244, 252];
+    this.skylineLayers.forEach((buildings, layer) => {
+      const lb = layerBases[layer];
+      ctx.fillStyle = layerColors[layer];
+      for (const b of buildings) {
+        ctx.fillRect(b.x, lb - b.h, b.w, b.h);
+        if (b.roof) {
+          ctx.beginPath();
+          ctx.moveTo(b.x - 6, lb - b.h);
+          ctx.lineTo(b.x + b.w / 2, lb - b.h - 20);
+          ctx.lineTo(b.x + b.w + 6, lb - b.h);
+          ctx.closePath();
+          ctx.fill();
         }
-        ctx.fillStyle = '#23234A';
+        if (b.lit) {
+          ctx.fillStyle = 'rgba(255,209,102,0.75)';
+          for (let wy = lb - b.h + 14; wy < lb - 14; wy += 22) {
+            for (let wx = b.x + 10; wx < b.x + b.w - 10; wx += 18) {
+              if (((wx * 7 + wy * 13) % 5) < 2) ctx.fillRect(wx, wy, 7, 9);
+            }
+          }
+          ctx.fillStyle = layerColors[layer];
+        }
       }
-    }
+    });
+    // fog band along the horizon, softening the skyline bases
+    const fog = ctx.createLinearGradient(0, 214, 0, 262);
+    fog.addColorStop(0, 'rgba(24,26,56,0)');
+    fog.addColorStop(0.6, 'rgba(24,26,56,0.42)');
+    fog.addColorStop(1, 'rgba(24,26,56,0)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, 214, 1024, 48);
   }
 
   drawStalls(ctx) {
     const groundY = 252;
-    for (const s of this.stalls) {
+    this.stalls.forEach((s, si) => {
       // counter
       ctx.fillStyle = PALETTE.woodDark;
       ctx.fillRect(s.x, groundY - 26, s.w, 26);
@@ -136,14 +156,42 @@ export class Market {
       ctx.beginPath();
       ctx.arc(s.x + s.w * 0.75, groundY - 37, 5, 0, Math.PI * 2);
       ctx.fill();
-    }
+      // the chef's own stall (index 4, right of the callout's sky band)
+      // carries the painted sign board — the brand lives in the world,
+      // lit by two small spot lamps
+      if (si === 4) {
+        const bx = s.x + s.w / 2, by = groundY - 56;
+        const spot = ctx.createRadialGradient(bx, by + 11, 4, bx, by + 11, 96);
+        spot.addColorStop(0, 'rgba(255,179,71,0.30)');
+        spot.addColorStop(1, 'rgba(255,179,71,0)');
+        ctx.fillStyle = spot;
+        ctx.beginPath(); ctx.arc(bx, by + 11, 96, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2A1B12';
+        ctx.fillRect(bx - 78, by, 156, 22);
+        ctx.strokeStyle = PALETTE.lantern;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx - 78, by, 156, 22);
+        ctx.fillStyle = PALETTE.lanternHot;
+        ctx.beginPath();
+        ctx.arc(bx - 66, by - 4, 3.5, 0, Math.PI * 2);
+        ctx.arc(bx + 66, by - 4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '700 14px Baloo2, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillText('MIDNIGHT SLURP', bx, by + 16);
+      }
+    });
   }
 
   drawGround(ctx, W, H) {
     const top = 252;
+    // darker toward the back (top of the band), warming toward the
+    // viewer — the depth gradient the light pools sit on
     const g = ctx.createLinearGradient(0, top, 0, H);
-    g.addColorStop(0, '#3A2A3E');
-    g.addColorStop(1, '#241A2E');
+    g.addColorStop(0, '#241A2E');
+    g.addColorStop(0.45, '#32243A');
+    g.addColorStop(1, '#3A2A3E');
     ctx.fillStyle = g;
     ctx.fillRect(0, top, W, H - top);
     // plank lines
@@ -161,13 +209,40 @@ export class Market {
       ctx.lineTo(x - 14, H);
       ctx.stroke();
     }
-    // warm light pools under stalls
-    ctx.fillStyle = 'rgba(255,158,74,0.07)';
-    for (const s of this.stalls) {
+  }
+
+  // Warm light pools where the lantern light actually lands: one soft
+  // ellipse under every lantern (near string stronger), a pool under
+  // the soup cauldron and one under the chef, each with a short wet
+  // reflection streak running toward the viewer.
+  drawLightPools(ctx, lanternPositions, chefX, chefY) {
+    const pool = (x, y, rx, ry, alpha) => {
+      const g = ctx.createRadialGradient(x, y, 2, x, y, rx);
+      g.addColorStop(0, `rgba(255,158,74,${alpha})`);
+      g.addColorStop(1, 'rgba(255,158,74,0)');
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(s.x + s.w / 2, top + 40, s.w * 0.7, 26, 0, 0, Math.PI * 2);
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+      // wet reflection: a thin bright streak below the pool centre
+      const rg = ctx.createLinearGradient(0, y, 0, y + ry * 3.2);
+      rg.addColorStop(0, `rgba(255,179,71,${alpha * 0.55})`);
+      rg.addColorStop(1, 'rgba(255,179,71,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(x - rx * 0.16, y, rx * 0.32, ry * 3.2);
+    };
+    for (const lp of lanternPositions) {
+      const near = lp.layer === 1;
+      pool(lp.x, 300 + (lp.y - 90) * 0.35, near ? 78 : 52, near ? 20 : 14,
+        (near ? 0.18 : 0.10) * lp.flicker);
     }
+    pool(800, 462, 86, 22, 0.20); // soup cauldron
+    pool(110, 472, 70, 18, 0.16); // lantern brazier
+    if (chefX !== undefined) pool(chefX, chefY + 34, 64, 16, 0.16); // the chef
   }
 
   // Focal props: the SOUP CAULDRON (centre-right) and the LANTERN BRAZIER
@@ -263,17 +338,21 @@ export class Market {
     ctx.beginPath();
     ctx.ellipse(x - 6, y + 17, 12, 4, 0, 0, Math.PI * 2);
     ctx.fill();
-    // plain sign board above the pot (no text — the game title lives on
-    // the title screen, not peeking out from behind every panel)
+    // painted sign board above the pot — the stall's name, spot-lit
+    const spot = ctx.createRadialGradient(x, y - 12, 4, x, y - 12, 84);
+    spot.addColorStop(0, 'rgba(255,179,71,0.28)');
+    spot.addColorStop(1, 'rgba(255,179,71,0)');
+    ctx.fillStyle = spot;
+    ctx.beginPath(); ctx.arc(x, y - 12, 84, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#2A1B12';
-    ctx.fillRect(x - 52, y - 22, 104, 20);
+    ctx.fillRect(x - 62, y - 22, 124, 20);
     ctx.strokeStyle = PALETTE.lantern;
     ctx.lineWidth = 2;
-    ctx.strokeRect(x - 52, y - 22, 104, 20);
-    ctx.fillStyle = PALETTE.lanternHot;
-    ctx.beginPath();
-    ctx.arc(x, y - 12, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.strokeRect(x - 62, y - 22, 124, 20);
+    ctx.font = '700 12px Baloo2, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = PALETTE.cream;
+    ctx.fillText('MIDNIGHT SLURP', x, y - 8);
     ctx.restore();
   }
 }

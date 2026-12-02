@@ -23,8 +23,30 @@ export class LanternStrings {
     }
   }
 
+  // world positions of every lantern this frame — the market draws a
+  // light pool on the ground under each one
+  positions(time) {
+    const out = [];
+    for (const s of this.strings) {
+      for (const it of s.items) {
+        const sway = Math.sin(time * 0.9 + it.phase) * 3;
+        out.push({
+          x: it.x + sway,
+          y: s.y - 18 + it.sag * 0.4 + it.size,
+          size: it.size,
+          layer: s.layer,
+          flicker: 0.88 + 0.12 * Math.sin(time * 7 + it.phase * 3),
+        });
+      }
+    }
+    return out;
+  }
+
   draw(ctx, time) {
     for (const s of this.strings) {
+      // far string reads smaller and dimmer — the depth cue between the
+      // two layers
+      ctx.globalAlpha = s.layer === 0 ? 0.62 : 1;
       // wire with sag between anchors
       ctx.strokeStyle = 'rgba(20,20,43,0.85)';
       ctx.lineWidth = 2;
@@ -73,6 +95,7 @@ export class LanternStrings {
         ctx.lineTo(x + sway * 0.4, y + it.size + 11);
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
     }
   }
 }

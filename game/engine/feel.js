@@ -90,7 +90,7 @@ export class Feel {
       const pop = t > 0.85 ? 1 + (t - 0.85) * 2.4 : 1;
       const y = c.y ?? (H * 0.34 + i * 74);
       ctx.save();
-      ctx.translate(W / 2, y);
+      ctx.translate(c.x ?? W / 2, y);
       if (c.rot) ctx.rotate(c.rot);
       ctx.globalAlpha = Math.min(1, t * 2.2);
       ctx.font = `700 ${Math.round(c.size * pop)}px SlurpSans, sans-serif`;

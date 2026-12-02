@@ -198,6 +198,27 @@ function drawTitleHero(ctx, time) {
   ctx.fillRect(384, 494, 292, 26);
   ctx.fillStyle = '#5A3A28';
   ctx.fillRect(380, 488, 300, 8);
+  // painted sign board hanging under the awning — the stall's name,
+  // spot-lit, the same board the market stall carries in gameplay
+  const signGlow = ctx.createRadialGradient(530, 477, 4, 530, 477, 110);
+  signGlow.addColorStop(0, 'rgba(255,179,71,0.30)');
+  signGlow.addColorStop(1, 'rgba(255,179,71,0)');
+  ctx.fillStyle = signGlow;
+  ctx.beginPath(); ctx.arc(530, 477, 110, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2A1B12';
+  ctx.fillRect(425, 466, 210, 22);
+  ctx.strokeStyle = PALETTE.lantern;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(425, 466, 210, 22);
+  ctx.fillStyle = PALETTE.lanternHot;
+  ctx.beginPath();
+  ctx.arc(441, 462, 3.5, 0, Math.PI * 2);
+  ctx.arc(619, 462, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.font = '700 15px Baloo2, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = PALETTE.cream;
+  ctx.fillText('MIDNIGHT SLURP', 530, 482);
   // chef hero mid-throw
   heroChef.draw(ctx, time, false);
   // the living noodle arcing from his hand into the giant bowl

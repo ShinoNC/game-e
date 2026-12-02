@@ -870,8 +870,8 @@ function stageShot(name) {
     slung2.vx = 460; slung2.vy = 90; slung2.slungT = 0.8; slung2.spin = 14;
     slung2.bornT = 2;
     spirits.push(slung2);
-    // the +2,400 sits under the NOODLE TORNADO callout (pushed at the end)
-    feel.floater(512, 324, '+2,400', '#FFC24A', 24);
+    // the +2,400 floater is pushed after the freeze steps, under the
+    // NOODLE TORNADO callout
     const chili = new Spirit('chili', 950, 320, rng, 1.1);
     chili.radius = 50; // 100px demon at the right edge
     chili.bornT = 2;
@@ -926,9 +926,18 @@ function stageShot(name) {
     brute.x = 940; brute.y = 470;
     chili.x = 950; chili.y = 320;
     boss.hp = 56; boss.phase = 1;
-    // the one big juice callout, frozen mid-pop under the boss bar —
-    // the same NOODLE TORNADO rung the chain just crossed
-    feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 54, rot: -0.07, y: 298, life: 1.15, maxLife: 1.15 });
+    // park the held pair right of the callout's sky band, rope held
+    // steady (not mid-whip) so the frozen frame is exact: the callout
+    // owns x155–545, y215–255 with no sprite under it
+    noodle.mode = 'held';
+    noodle.tipX = 630; noodle.tipY = 320;
+    held1.x = 630; held1.y = 320;
+    held2.x = 600; held2.y = 352;
+    // the one big juice callout, frozen mid-pop under the ribbon, left
+    // of centre in open sky — the same NOODLE TORNADO rung the chain
+    // just crossed, with its +2,400 right underneath
+    feel.callouts.push({ text: 'NOODLE TORNADO!', sub: '', color: '#FFB347', outline: '#E63946', size: 48, rot: -0.07, x: 350, y: 252, life: 1.15, maxLife: 1.15 });
+    feel.floater(350, 286, '+2,400', '#FFC24A', 22);
   } else if (name === 'title') {
     state.menuSel = 0; // NEW RUN
     state.bestScore = 96200;
@@ -1018,6 +1027,7 @@ function render() {
   lanterns.draw(ctx, time);
   market.drawStalls(ctx);
   market.drawGround(ctx, W, H);
+  market.drawLightPools(ctx, lanterns.positions(time), player.x, player.y);
   stains.draw(ctx);
   market.drawProps(ctx, time);
   // the chef's stall sits at y548 — with the dashboard on, only its sign
@@ -1043,7 +1053,29 @@ function render() {
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
       }
     }
-    for (const s of spirits) s.draw(ctx, time);
+    // counter badges are rationed to 4: spirits being targeted (just
+    // resisted, or slung mid-flight) first, then the nearest spirits the
+    // equipped noodle can actually catch. Everyone else wears a ground
+    // ring — jade for catchable, grey for resist.
+    const curNoodleId = NOODLE_DEFS[noodleIdx].id;
+    const badgeSet = new Set();
+    const badgeCandidates = [
+      ...spirits.filter((s) => s.hp > 0 && s.state !== 'held' && s.resistT > 0),
+      ...spirits.filter((s) => s.hp > 0 && s.state === 'slung'),
+      ...spirits
+        .filter((s) => s.hp > 0 && s.state === 'free' && s.def.weakTo === curNoodleId)
+        .sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)),
+    ];
+    for (const s of badgeCandidates) {
+      if (badgeSet.size >= 4) break;
+      badgeSet.add(s.id);
+    }
+    for (const s of spirits) {
+      const badge = badgeSet.has(s.id);
+      const ring = !badge && s.def.weakTo && s.state !== 'held'
+        ? (s.def.weakTo === curNoodleId ? 'jade' : 'grey') : null;
+      s.draw(ctx, time, { badge, ring });
+    }
     if (boss && boss.alive) boss.draw(ctx, time);
     player.draw(ctx, time, scoring.fever);
     noodle.draw(ctx, scoring.fever, time);
@@ -1055,10 +1087,11 @@ function render() {
 
   if (scoring.fever) drawFeverVignette(ctx, W, H, time);
 
-  // vignette 12% — under all text
+  // vignette 14% — the stage light that pushes the eye to the centre,
+  // under all text
   const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.12)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.14)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 
