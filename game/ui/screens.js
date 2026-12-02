@@ -498,8 +498,12 @@ export function drawPause(ctx, W, H, state) {
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'PAUSED', W / 2, 240, 64, PALETTE.cream, 'center', 8);
   labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} — your run is safe`, W / 2, 282, 20, PALETTE.spirit, 'center');
-  labelText(ctx, '[ESC] / [ENTER] — resume', W / 2, 330, 22, PALETTE.amber, 'center');
-  labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 364, 22, PALETTE.amber, 'center');
+  // the run's bookkeeping lives here (and on the draft / game-over
+  // screens), not on the gameplay HUD: goals, stalls, recipes, rerolls
+  const goals = [state.nightsSurvived >= 1, state.bestChain >= 10, (state.bossesBeaten || 0) >= 1, state.night >= 7, !state.hitThisNight].filter(Boolean).length;
+  labelText(ctx, `GOALS ${goals}/5 · STALLS ${state.lives}/3 · RECIPES ${state.ownedRecipes.length}/18 · REROLLS ${state.rerollsLeft} · BEST CHAIN ×${state.bestChain}`, W / 2, 308, 16, PALETTE.amber, 'center');
+  labelText(ctx, '[ESC] / [ENTER] — resume', W / 2, 340, 22, PALETTE.amber, 'center');
+  labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 372, 22, PALETTE.amber, 'center');
   // volume bar: click or ←/→ to set, [M] toggles mute
   const vol = state.audioVolume ?? 1;
   const muted = !!state.audioMuted;

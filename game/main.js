@@ -34,7 +34,7 @@ import { setInkTime, paperGrain, traceRoughCircle, watercolor } from './engine/i
 
 const W = 1024, H = 640;
 // speaker icon, mid-right edge of the scene (live play only, never in
-// shots) — clear of the dashboard's top panels and bottom band
+// shots) — clear of the HUD's top strip and bottom band
 const MUTE_RECT = { x: W - 46, y: H / 2 - 19, w: 38, h: 38 };
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -224,8 +224,7 @@ function nightFailed() {
   scoring.reset();
   startNight(n);
   // the fail message rides on the retry intro — a callout fired before
-  // startNight was wiped by its feel.clear() (and callouts don't draw
-  // under the dashboard), so the reset looked silent
+  // startNight was wiped by its feel.clear(), so the reset looked silent
   state.introNote = `NOT ENOUGH SERVED — serve ${target} spirits before dawn. The failed night costs a lantern (${state.lives} left).`;
   announce(`Night ${n} failed: serve ${target} spirits`);
 }
@@ -959,7 +958,7 @@ function stageShot(name) {
     state.score = 128450;
     state.tips = 2340;
     // GOLDEN BROTH is the night-4 draft pick: with SOY GLAZE it puts the
-    // BROTH set at 2/3 — the NEXT SET number the dashboard reports
+    // BROTH set at 2/3 — the set progress the draft screen reports
     state.ownedRecipes = ['spring-onion', 'five-spice', 'star-anise', 'ginger-snap', 'soy-glaze', 'golden-broth'];
     state.spiritsSlurped = 31;
     state.servedThisNight = 31;
@@ -1045,16 +1044,15 @@ function stageShot(name) {
     scoring.multiplier = 6;
     scoring.lastMilestone = 'NOODLE TORNADO';
     scoring.lastMilestoneAt = 8;
-    // exact dashboard vitals for the staged frame
+    // exact HUD vitals for the staged frame
     broth.value = 62;
-    player.hp = 28; // HEARTS 76%
+    player.hp = 28; // current lantern at 28% — the hearts bar runs low
     state.hitThisNight = true; // hp 28 — the NO HIT goal is already lost
-    player.dashCd = 0.75; // STAMINA 40% after the freeze steps
+    player.dashCd = 0.75; // dash mid-recharge — the feet bar shows it
     waveTotal = 30; // SERVED 31/30
     state.nightTime = -12;
-    // re-pin the staged crowd after the freeze steps so the dashboard
-    // chips read SPOOKED ×4 (2 held + 2 slung) and PANIC ×2 (two free
-    // spirits inside 130px of the chef at 300,320)
+    // re-pin the staged crowd after the freeze steps so the frozen
+    // frame is exact: 2 held + 2 slung around the chef at 300,320
     rowSpirits.forEach((s, i) => {
       if (i === 0) { s.x = 150; s.y = 300; }
       else { s.x = 180 + i * 95; s.y = 400 + (i % 2) * 30; }
@@ -1151,7 +1149,7 @@ function stageShot(name) {
     scoring.lastMilestoneAt = 25;
     broth.value = 88;
     broth.splashT = 0.3; broth.splashR = 130;
-    player.hp = 46; // HEARTS 49%
+    player.hp = 46; // current lantern at 46% — the hearts bar runs low
     state.hitThisNight = true;
     // re-pin the staged crowd after the freeze steps
     player.x = 640; player.y = 380;
