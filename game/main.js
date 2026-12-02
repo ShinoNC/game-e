@@ -8,7 +8,7 @@ import { ParticleField, spawnChainBurst } from './engine/particles.js';
 import { Feel } from './engine/feel.js';
 import { MusicEngine } from './engine/audio.js';
 import { Camera } from './engine/camera.js';
-import { GameState, SCREENS } from './core/state.js';
+import { GameState, SCREENS, NIGHT_SECONDS } from './core/state.js';
 import { Player, ARENA, setDashboardArena } from './core/player.js';
 import { NoodleLasso } from './core/noodles.js';
 import { BrothMeter } from './core/broth.js';
@@ -147,6 +147,7 @@ function nightCleared() {
   scoring.reset();
   if (state.night >= 7) {
     state.finishRun(true);
+    input.clearLatches();
     state.go(SCREENS.VICTORY);
     audio.fanfare();
     announce('Dawn breaks. You win.');
@@ -193,11 +194,15 @@ const events = {
   },
   onKO(s, source) {
     state.spiritsSlurped += 1;
+    state.lifeSlurped += 1;
     state.koCount += 1;
     const gained = scoring.onKO(s.def.score, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
-    state.tips += Math.round(gained / 8);
+    const tipGain = Math.round(gained / 4);
+    state.tips += tipGain;
+    state.lifeTips += tipGain;
     state.bestChain = Math.max(state.bestChain, scoring.bestChain);
+    state.lifeBestChain = Math.max(state.lifeBestChain, scoring.bestChain);
     broth.gain(7);
     spawnChainBurst(particles, s.x, s.y, scoring.chain, rng);
     stains.spirit(s.x, s.y, rng);
@@ -357,22 +362,34 @@ function updatePlaying(dt, demo = false) {
     if (slung.length) audio.sling();
   }
   if (right) {
-    if (noodle.holding) {
-      // reel the held spirit in close for a point-blank whip
-      noodle.tipX = player.x + (noodle.tipX - player.x) * 0.35;
-      noodle.tipY = player.y + (noodle.tipY - player.y) * 0.35;
-    } else {
-      // reel the nearest free spirit toward the chef
+    if (noodle.holding && noodle.mode !== 'whipping') {
+      // Reel the held spirit(s) in close for a point-blank whip. Move the
+      // spirits themselves — in 'held' mode the rope tip follows them.
+      const pull = Math.min(0.9, 0.7 * mods.reel);
+      for (const s of noodle.held) {
+        s.x += (player.x - s.x) * pull;
+        s.y += (player.y - s.y) * pull;
+        particles.sparks(s.x, s.y, 6, rng, '#FFD166');
+      }
+      const h = noodle.held[0];
+      if (h) feel.floater(h.x, h.y - 32, 'REELED!', '#FFD166', 16);
+    } else if (!noodle.holding) {
+      // Reel the nearest free spirit to whip range beside the chef.
       let best = null, bd = 1e9;
       for (const s of spirits) {
         if (s.state !== 'free' || s.hp <= 0) continue;
         const d = dist(player.x, player.y, s.x, s.y);
         if (d < bd) { bd = d; best = s; }
       }
-      if (best && bd < 420) {
-        best.x += (player.x - best.x) * 0.45 * mods.reel;
-        best.y += (player.y - best.y) * 0.45 * mods.reel;
-        particles.sparks(best.x, best.y, 6, rng, '#FFD166');
+      if (best && bd < 520) {
+        const d = bd || 1;
+        const tx = player.x + ((best.x - player.x) / d) * 120;
+        const ty = player.y + ((best.y - player.y) / d) * 120;
+        const pull = Math.min(0.95, 0.85 * mods.reel);
+        best.x += (tx - best.x) * pull;
+        best.y += (ty - best.y) * pull;
+        particles.sparks(best.x, best.y, 8, rng, '#FFD166');
+        feel.floater(best.x, best.y - 32, 'REELED!', '#FFD166', 16);
       }
     }
   }
@@ -476,6 +493,28 @@ function updatePlaying(dt, demo = false) {
     }
   }
 
+  // DAWN: when the night clock runs out the spirits flee — a hooked or
+  // stray spirit can never hang the night past 00:00. A live boss keeps
+  // fighting, but even it flees a minute after dawn.
+  if (!demo && state.nightTime >= NIGHT_SECONDS) {
+    const bossAlive = boss && boss.alive;
+    if (!bossAlive && (spirits.length || spawnQueue.length)) {
+      noodle.release();
+      spirits = [];
+      spawnQueue = [];
+      projectiles = [];
+      feel.floater(512, 300, 'DAWN — SPIRITS FLEE', '#FFD166', 26);
+    } else if (bossAlive && state.nightTime >= NIGHT_SECONDS + 60) {
+      boss = null;
+      state.bossDone = true;
+      noodle.release();
+      spirits = [];
+      spawnQueue = [];
+      projectiles = [];
+      feel.floater(512, 300, 'THE BOSS FLEES AT DAWN', '#FFD166', 26);
+    }
+  }
+
   // cleanup + night end. A live boss blocks the night from ending — this
   // is what makes BOSS RUSH a real fight instead of an instant draft.
   spirits = spirits.filter((s) => s.hp > 0);
@@ -512,6 +551,9 @@ function hurtPlayer(reason) {
   announce(`Hurt: ${reason}. Lanterns left: ${state.lives}`);
   if (state.lives <= 0) {
     state.finishRun(false);
+    // drop every latched click/key from the fight so the FINAL SCORE
+    // panel always gets its moment before any restart input
+    input.clearLatches();
     state.go(SCREENS.GAMEOVER);
     audio.gameOver();
     announce('Game over. The stall closes.');
@@ -553,6 +595,7 @@ function startRun() {
   state.resetRun();
   scoring.reset();
   stains.clear();
+  noodleIdx = 0; // every fresh run starts on UDON
   startNight(1);
 }
 
@@ -561,6 +604,7 @@ function startBossRush() {
   state.resetRun();
   scoring.reset();
   stains.clear();
+  noodleIdx = 0;
   startNight(3);
   spawnQueue = [];
   waveTotal = 0;
@@ -584,8 +628,8 @@ function activateMenu(i) {
     case 'BOSS RUSH': startBossRush(); break;
     case 'CHALLENGES':
       openInfo('CHALLENGES', [
-        `SLURP 100 SPIRITS — ${Math.min(100, state.spiritsSlurped)}/100`,
-        `CHAIN ×15 IN ONE NIGHT — best ${state.bestChain}`,
+        `SLURP 100 SPIRITS — ${Math.min(100, state.lifeSlurped)}/100`,
+        `CHAIN ×15 IN ONE NIGHT — best ${state.lifeBestChain}`,
         `CLEAR NIGHT 3 WITHOUT LOSING A LANTERN`,
         `DRAFT 10 RECIPES IN ONE RUN — ${state.ownedRecipes.length}/10`,
         `BEAT THE LAST ORDER (NIGHT 7 BOSS)`,
@@ -599,14 +643,14 @@ function activateMenu(i) {
         state.runActive
           ? `CURRENT RUN SCORE — ${state.score.toLocaleString('en-US')}`
           : 'CURRENT RUN — none yet (NEW RUN to start)',
-        `TIPS EARNED — ${state.tips.toLocaleString('en-US')}`,
-        `SPIRITS SLURPED — ${state.spiritsSlurped}`,
-        `BEST CHAIN — ×${state.bestChain}`,
+        `TIPS EARNED — ${state.lifeTips.toLocaleString('en-US')}`,
+        `SPIRITS SLURPED — ${state.lifeSlurped}`,
+        `BEST CHAIN — ×${state.lifeBestChain}`,
         `RECIPES THIS RUN — ${state.ownedRecipes.length}/18`,
         '— ACHIEVEMENTS —',
-        `${state.bestChain >= 3 ? '✓' : '·'} FIRST TRIPLE — chain ×3`,
-        `${state.bestChain >= 8 ? '✓' : '·'} TORNADO CHEF — chain ×8`,
-        `${state.spiritsSlurped >= 50 ? '✓' : '·'} BIG APPETITE — 50 spirits slurped`,
+        `${state.lifeBestChain >= 3 ? '✓' : '·'} FIRST TRIPLE — chain ×3`,
+        `${state.lifeBestChain >= 8 ? '✓' : '·'} TORNADO CHEF — chain ×8`,
+        `${state.lifeSlurped >= 50 ? '✓' : '·'} BIG APPETITE — 50 spirits slurped`,
         `${state.ownedRecipes.length >= 6 ? '✓' : '·'} RECIPE COLLECTOR — 6 recipes in a run`,
         `${state.nightsSurvived >= 3 ? '✓' : '·'} HALF THE NIGHT — survive 3 nights`,
         `${state.nightsSurvived >= 7 ? '✓' : '·'} DAWN BREAKER — survive all 7 nights`,
@@ -616,8 +660,15 @@ function activateMenu(i) {
 }
 
 function menuInput() {
-  if (input.takeKey('arrowdown') || input.takeKey('s')) state.menuSel = (state.menuSel + 1) % MENU_ITEMS.length;
-  if (input.takeKey('arrowup') || input.takeKey('w')) state.menuSel = (state.menuSel + MENU_ITEMS.length - 1) % MENU_ITEMS.length;
+  // arrow navigation steps over a disabled CONTINUE — it can never be
+  // the selected pill while there is no run to continue
+  const moveSel = (dir) => {
+    do {
+      state.menuSel = (state.menuSel + dir + MENU_ITEMS.length) % MENU_ITEMS.length;
+    } while (MENU_ITEMS[state.menuSel].label === 'CONTINUE' && !state.runActive);
+  };
+  if (input.takeKey('arrowdown') || input.takeKey('s')) moveSel(1);
+  if (input.takeKey('arrowup') || input.takeKey('w')) moveSel(-1);
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     const r = menuItemRect(i);
     if (input.mouseX >= r.x && input.mouseX <= r.x + r.w && input.mouseY >= r.y && input.mouseY <= r.y + r.h) {
@@ -790,31 +841,38 @@ function render() {
   market.drawGround(ctx, W, H);
   stains.draw(ctx);
   market.drawProps(ctx, time);
-  market.drawChefStall(ctx, 512, 548);
+  // the chef's stall sits at y548 — with the dashboard on, only its sign
+  // board would peek out between SUPPLIES and the controls bar, so the
+  // stall is drawn only in the full-height HUD layout
+  if (!state.dashboard) market.drawChefStall(ctx, 512, 548);
 
   camera.apply(ctx, feel.shakeX, feel.shakeY);
-  // projectiles under entities
-  for (const p of projectiles) {
-    if (p.kind === 'steam') {
-      ctx.fillStyle = 'rgba(255,243,224,0.75)';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.fillStyle = p.ground ? 'rgba(255,90,60,0.5)' : '#FF7A5C';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#FFD166';
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
+  // Entities belong to the fight screens only. Panels (GAME OVER, STATS,
+  // GUIDE, draft, map…) draw over the market backdrop with nothing
+  // peeking out from behind them.
+  const showEntities = [SCREENS.PLAYING, SCREENS.PAUSED, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
+  if (showEntities) {
+    // projectiles under entities
+    for (const p of projectiles) {
+      if (p.kind === 'steam') {
+        ctx.fillStyle = 'rgba(255,243,224,0.75)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.fillStyle = p.ground ? 'rgba(255,90,60,0.5)' : '#FF7A5C';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#FFD166';
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
-  }
-  for (const s of spirits) s.draw(ctx, time);
-  if (boss && boss.alive) boss.draw(ctx, time);
-  const hideActors = [SCREENS.GAMEOVER, SCREENS.VICTORY, SCREENS.DRAFT].includes(state.screen);
-  if (!hideActors) {
+    for (const s of spirits) s.draw(ctx, time);
+    if (boss && boss.alive) boss.draw(ctx, time);
     player.draw(ctx, time, scoring.fever);
     noodle.draw(ctx, scoring.fever, time);
+    broth.draw(ctx, player.x, player.y);
+    particles.draw(ctx);
   }
-  broth.draw(ctx, player.x, player.y);
-  particles.draw(ctx);
-  feel.drawFloaters(ctx);
+  // floaters also serve the draft screen (NOT ENOUGH TIPS, REROLLED)
+  if (showEntities || state.screen === SCREENS.DRAFT) feel.drawFloaters(ctx);
   ctx.restore();
 
   if (scoring.fever) drawFeverVignette(ctx, W, H, time);
@@ -918,6 +976,7 @@ function step(dt) {
         score: state.score, tips: state.tips, spiritsSlurped: state.spiritsSlurped,
         bestChain: state.bestChain, koCount: state.koCount, broth: broth.value,
         chain: scoring.chain, mult: scoring.multiplier,
+        lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
       };
       autopilot(sdt);
       updatePlaying(sdt, true);
@@ -926,6 +985,8 @@ function step(dt) {
       state.spiritsSlurped = book.spiritsSlurped; state.bestChain = book.bestChain;
       state.koCount = book.koCount; broth.value = book.broth;
       scoring.chain = book.chain; scoring.multiplier = book.mult;
+      state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
+      state.lifeTips = book.lifeTips;
       break;
     }
     case SCREENS.HOWTO:
@@ -966,7 +1027,9 @@ function step(dt) {
       input.takeRightPressed(); // right-clicks never leak into the next night
       if (input.takeKey('x') && state.rerollsLeft > 0) {
         state.rerollsLeft -= 1;
-        state.draftChoices = draftThree(rng, state.ownedRecipes);
+        // reroll draws from the rest of the book — three new cards, always
+        state.draftChoices = draftThree(rng, state.ownedRecipes, state.draftChoices.map((c) => c.id));
+        feel.floater(W / 2, 440, 'REROLLED!', '#57E6C4', 24);
         audio.fanfare();
         break;
       }
@@ -974,6 +1037,7 @@ function step(dt) {
       // every card costs more than the purse holds.
       if (input.takeKey('s')) {
         state.tips += 50;
+        state.lifeTips += 50;
         audio.fanfare();
         startNight(state.night + 1);
         break;
@@ -985,6 +1049,7 @@ function step(dt) {
         if (p >= 0) pick = p;
         else if (input.mouseY >= 578 && input.mouseY <= 606 && input.mouseX >= W / 2 - 150 && input.mouseX <= W / 2 + 150) {
           state.tips += 50;
+          state.lifeTips += 50;
           audio.fanfare();
           startNight(state.night + 1);
           break;
@@ -1008,12 +1073,16 @@ function step(dt) {
     }
     case SCREENS.GAMEOVER:
     case SCREENS.VICTORY: {
+      // Grace period: for the first second the panel only shows — fight
+      // inputs still in flight can never skip the FINAL SCORE.
+      if (state.screenT < 1.0) { input.clearLatches(); break; }
       const toTitle = () => {
         state.resetRun();
         scoring.reset();
         stains.clear();
         spirits = [];
         boss = null;
+        noodleIdx = 0;
         state.go(SCREENS.TITLE);
       };
       // A click restarts the run, same as Enter; release/right latches are
@@ -1024,14 +1093,17 @@ function step(dt) {
         state.resetRun();
         scoring.reset();
         stains.clear();
+        noodleIdx = 0;
         startNight(1);
       } else if (state.screen === SCREENS.GAMEOVER && input.takeKey('r')) {
         // Retry the night from its exact start snapshot: score, tips,
         // recipes and lanterns all rewind — no farming a failed night.
+        // The noodle resets to UDON, like any fresh start.
         state.restoreNightStart();
         state.runActive = true;
         scoring.reset();
         stains.clear();
+        noodleIdx = 0;
         startNight(state.night);
       } else if (input.takeKey('escape')) {
         toTitle();

@@ -29,6 +29,11 @@ export class GameState {
     // staged screenshots seed their own bookkeeping in stageShot().
     this.bestScore = 0;
     this.recentRuns = [];
+    // lifetime counters for the STATS screen — these survive resetRun();
+    // the per-run counters (score/tips/spiritsSlurped/bestChain) do not.
+    this.lifeSlurped = 0;
+    this.lifeBestChain = 0;
+    this.lifeTips = 0;
     this.menuSel = 0; // NEW RUN
     this.runActive = false;
     this.info = null;
@@ -38,6 +43,7 @@ export class GameState {
   }
 
   resetRun() {
+    this.runActive = false;
     this.night = 1;
     this.score = 0;
     this.tips = 0;
@@ -83,6 +89,9 @@ export class GameState {
       mods: { ...this.mods },
       armorReady: this.armorReady,
       runTime: this.runTime,
+      lifeSlurped: this.lifeSlurped,
+      lifeBestChain: this.lifeBestChain,
+      lifeTips: this.lifeTips,
     };
   }
 
@@ -103,6 +112,11 @@ export class GameState {
     this.mods = { ...s.mods };
     this.armorReady = s.armorReady;
     this.runTime = s.runTime;
+    // lifetime counters rewind with the night too, so a retried night
+    // never double-counts its slurps, chains or tips
+    this.lifeSlurped = s.lifeSlurped ?? this.lifeSlurped;
+    this.lifeBestChain = s.lifeBestChain ?? this.lifeBestChain;
+    this.lifeTips = s.lifeTips ?? this.lifeTips;
     this.bossDone = false;
     return true;
   }

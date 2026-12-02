@@ -295,13 +295,15 @@ export function drawTitle(ctx, W, H, time, state) {
     const r = menuItemRect(i);
     const selected = state.menuSel === i;
     const disabled = item.label === 'CONTINUE' && !state.runActive;
-    ctx.fillStyle = selected ? PALETTE.vermillion : '#0E1130';
+    // a disabled pill stays muted even when selected — bright red must
+    // always mean "this button works"
+    ctx.fillStyle = selected && !disabled ? PALETTE.vermillion : '#0E1130';
     ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 6); ctx.fill();
-    ctx.strokeStyle = selected ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber);
+    ctx.strokeStyle = selected && !disabled ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber);
     ctx.lineWidth = 2;
     ctx.stroke();
     if (selected) {
-      ctx.fillStyle = PALETTE.cream;
+      ctx.fillStyle = disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream;
       ctx.beginPath();
       ctx.moveTo(r.x + 11, r.y + 6);
       ctx.lineTo(r.x + 11, r.y + 16);
@@ -312,8 +314,8 @@ export function drawTitle(ctx, W, H, time, state) {
     labelText(ctx, item.label, r.x + 28, r.y + 16, 18,
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream, 'left');
     drawKeycap(ctx, r.x + r.w - 40, r.y + 1, item.key,
-      selected ? 'rgba(0,0,0,0.30)' : '#1B1B3A',
-      selected ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber),
+      selected && !disabled ? 'rgba(0,0,0,0.30)' : '#1B1B3A',
+      selected && !disabled ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber),
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream);
   });
   // saved runs paper panel x592–976 y56–296
@@ -481,8 +483,8 @@ export function drawGuide(ctx, W, H) {
   const lines = [
     '• The badge above a spirit shows its counter noodle key — switch with 1–4 before you whip.',
     '• UDON (1): slow and short, but DMG 3 and a huge knockback. The only whip that cracks the Bun Brute.',
-    '• SOMEN (2): the longest, fastest throw. Fast spirits (Serpent, Soda) are hard to catch without it.',
-    '• RAMEN (3): wide catch, holds TWO spirits. The only grip the slippery Soda Spirit cannot slide off.',
+    '• SOMEN (2): the longest, fastest throw — reaches Teapot Imps first and catches the fast Skewer Serpent.',
+    '• RAMEN (3): wide catch, holds TWO spirits. The fast, slippery Soda Spirit only stays held in RAMEN curls.',
     '• CELLOPHANE (4): every snag and whip arcs lightning to nearby spirits — made for crowds and Wisps.',
     '• Broth splash (SPACE) and pinball slings damage everything — your fallback when the counter is out of reach.',
   ];

@@ -76,6 +76,12 @@ export class Input {
     this.mouseReleased = false;
     this.rightPressed = false;
   }
+  // Drop every latched edge (clicks and key presses) — used when a run
+  // ends, so spam-clicks from the fight cannot restart the next screen.
+  clearLatches() {
+    this.discardClicks();
+    this.pressedKeys.clear();
+  }
   // Snapshot/restore the real player's input around the attract-mode demo,
   // so demo steering never leaks into menu hover/click handling.
   snapshot() {

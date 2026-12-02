@@ -179,12 +179,12 @@ export function drawDashboard(ctx, view, time) {
   keys.forEach(([k, v], i) => {
     const x = 24 + i * 124;
     ctx.fillStyle = 'rgba(255,243,224,0.1)';
-    ctx.fillRect(x, 566, 108, 26);
+    ctx.fillRect(x, 564, 108, 24);
     ctx.strokeStyle = PALETTE.amber;
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(x, 566, 108, 26);
-    labelText(ctx, k, x + 54, 585, 16, PALETTE.cream, 'center');
-    labelText(ctx, v, x + 54, 612, 16, PALETTE.jade, 'center');
+    ctx.strokeRect(x, 564, 108, 24);
+    labelText(ctx, k, x + 54, 582, 16, PALETTE.cream, 'center');
+    labelText(ctx, v, x + 54, 604, 15, PALETTE.jade, 'center');
   });
-  labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2, 628, 16, 'rgba(255,243,224,0.7)', 'center');
+  labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2, 626, 14, 'rgba(255,243,224,0.7)', 'center');
 }
