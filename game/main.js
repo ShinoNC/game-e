@@ -30,6 +30,7 @@ import { drawDraft, draftPickAt } from './ui/cards.js';
 import { drawDashboard } from './ui/dashboard.js';
 import { drawMap } from './ui/map.js';
 import { PALETTE } from './engine/palette.js';
+import { setInkTime, paperGrain, traceRoughCircle, watercolor } from './engine/ink.js';
 
 const W = 1024, H = 640;
 const canvas = document.getElementById('game');
@@ -1145,6 +1146,7 @@ function stageShot(name) {
 // ---------------- render ----------------
 
 function render() {
+  setInkTime(time); // hand-drawn boil phase for every inked outline
   ctx.setTransform(viewScaleX, 0, 0, viewScaleY, 0, 0);
   ctx.save();
   market.drawSky(ctx, W, H, scoring.fever, time);
@@ -1167,17 +1169,18 @@ function render() {
   const showEntities = [SCREENS.PLAYING, SCREENS.PAUSED, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
   if (showEntities) {
     // projectiles under entities
-    for (const p of projectiles) {
+    projectiles.forEach((p, pi) => {
       if (p.kind === 'steam') {
         ctx.fillStyle = 'rgba(255,243,224,0.75)';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        traceRoughCircle(ctx, p.x, p.y, p.r, { salt: 360 + pi });
+        ctx.fill();
       } else {
-        ctx.fillStyle = p.ground ? 'rgba(255,90,60,0.5)' : '#FF7A5C';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        watercolor(ctx, (s) => traceRoughCircle(ctx, p.x, p.y, p.r, { salt: s }), '#FF7A5C', { cx: p.x, cy: p.y, r: p.r * 1.2, salt: 361 + pi, alpha: p.ground ? 0.6 : 1 });
         ctx.fillStyle = '#FFD166';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
+        traceRoughCircle(ctx, p.x, p.y, p.r * 0.5, { salt: 362 + pi });
+        ctx.fill();
       }
-    }
+    });
     // counter badges are rationed to 4: spirits being targeted (just
     // resisted, or slung mid-flight) first, then the nearest spirits the
     // equipped noodle can actually catch. Everyone else wears a ground
@@ -1220,6 +1223,10 @@ function render() {
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 
+  // paper grain over the scene but UNDER every panel and label, so the
+  // drawing feels printed on paper while text stays perfectly crisp
+  paperGrain(ctx, W, H);
+
   const inGame = [SCREENS.PLAYING, SCREENS.PAUSED, SCREENS.NIGHT_INTRO, SCREENS.BOSS_INTRO].includes(state.screen);
   if (inGame && state.dashboard) {
     drawDashboard(ctx, { state, scoring, broth, noodleIdx, boss, waveSpawned, waveTotal, spirits, player, noodle, W }, time);
@@ -1231,15 +1238,8 @@ function render() {
   feel.drawCallouts(ctx, W, H);
   feel.drawFlash(ctx, W, H);
 
-  // grain overlay 3%
-  ctx.globalAlpha = 0.03;
-  ctx.fillStyle = '#FFF3E0';
-  for (let i = 0; i < 90; i++) {
-    const gx = (i * 265.3 + Math.floor(time * 8) * 37) % W;
-    const gy = (i * 173.9 + Math.floor(time * 8) * 61) % H;
-    ctx.fillRect(gx, gy, 1.6, 1.6);
-  }
-  ctx.globalAlpha = 1;
+  // (the old animated grain overlay is replaced by the static paper
+  // grain laid under the UI above — same texture, no text shimmer)
 
   switch (state.screen) {
     case SCREENS.TITLE: drawTitle(ctx, W, H, time, state); break;

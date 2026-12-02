@@ -3,6 +3,7 @@
 
 import { clamp } from '../engine/rng.js';
 import { TUNING } from '../engine/tuning.js';
+import { traceRoughEllipse, traceRoughCircle, traceRoughPoly, traceRoughRect, inkStroke, roughLine, watercolor, hatch } from '../engine/ink.js';
 import { bossDef, bossPhaseAt } from '../content/bosses.js';
 import { ARENA } from './player.js';
 
@@ -108,57 +109,48 @@ export class Boss {
     }
     // shadow
     ctx.fillStyle = 'rgba(10,10,24,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.22, 0, 0, Math.PI * 2);
+    traceRoughEllipse(ctx, 0, r * 0.95, r * 0.9, r * 0.22, { salt: 61 });
     ctx.fill();
     if (this.id === 'wok') {
-      // giant wok body
-      ctx.fillStyle = '#2E2E3E';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r, r * 0.72, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#E8A838';
-      ctx.beginPath();
-      ctx.ellipse(0, -r * 0.1, r * 0.8, r * 0.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+      // giant wok body — iron washed dark, broth pooled gold, inked rim
+      const wokBody = (s) => traceRoughEllipse(ctx, 0, 0, r, r * 0.72, { salt: s });
+      watercolor(ctx, wokBody, '#2E2E3E', { cx: 0, cy: 0, r: r * 1.1, salt: 62 });
+      inkStroke(ctx, wokBody, '#000000', 4, { salt: 62 });
+      const brothTop = (s) => traceRoughEllipse(ctx, 0, -r * 0.1, r * 0.8, r * 0.5, { salt: s });
+      watercolor(ctx, brothTop, '#E8A838', { cx: 0, cy: -r * 0.1, r: r * 0.9, salt: 63 });
       ctx.fillStyle = '#F6C667';
       for (let i = 0; i < 5; i++) {
-        ctx.beginPath();
-        ctx.arc(Math.sin(time * 3 + i * 2.2) * r * 0.5, -r * 0.1 + Math.cos(time * 2.4 + i) * r * 0.25, 5 + (i % 3), 0, Math.PI * 2);
+        traceRoughCircle(ctx, Math.sin(time * 3 + i * 2.2) * r * 0.5, -r * 0.1 + Math.cos(time * 2.4 + i) * r * 0.25, 5 + (i % 3), { salt: 64 + i });
         ctx.fill();
       }
       // handles
-      ctx.strokeStyle = '#2E2E3E';
-      ctx.lineWidth = 7;
-      ctx.beginPath(); ctx.arc(-r * 1.02, 0, 10, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.arc(r * 1.02, 0, 10, 0, Math.PI * 2); ctx.stroke();
+      inkStroke(ctx, (s) => traceRoughCircle(ctx, -r * 1.02, 0, 10, { salt: s }), '#2E2E3E', 7, { salt: 65 });
+      inkStroke(ctx, (s) => traceRoughCircle(ctx, r * 1.02, 0, 10, { salt: s }), '#2E2E3E', 7, { salt: 66 });
       // face in the broth
       ctx.fillStyle = '#14142B';
-      ctx.beginPath();
-      ctx.arc(-r * 0.3, -r * 0.12, 5, 0, Math.PI * 2);
-      ctx.arc(r * 0.3, -r * 0.12, 5, 0, Math.PI * 2);
+      traceRoughCircle(ctx, -r * 0.3, -r * 0.12, 5, { salt: 67 });
       ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0, r * 0.18, r * 0.34, r * 0.14 + Math.sin(time * 5) * 2, 0, 0, Math.PI * 2);
+      traceRoughCircle(ctx, r * 0.3, -r * 0.12, 5, { salt: 68 });
+      ctx.fill();
+      traceRoughEllipse(ctx, 0, r * 0.18, r * 0.34, r * 0.14 + Math.sin(time * 5) * 2, { salt: 69 });
       ctx.fill();
     } else if (this.id === 'feast') {
-      // stacked banquet ghost
+      // stacked banquet ghost — each layer a watercolor wash, hatched base
       const layers = ['#F6E7C8', '#FFD9E8', '#A8F0E0'];
       layers.forEach((c, i) => {
-        ctx.fillStyle = c;
         const ly = r * 0.5 - i * r * 0.42;
         const lw = r * (1 - i * 0.16);
-        ctx.beginPath();
-        ctx.ellipse(0, ly, lw, r * 0.34, 0, 0, Math.PI * 2);
-        ctx.fill();
+        const layer = (s) => traceRoughEllipse(ctx, 0, ly, lw, r * 0.34, { salt: s + i * 7 });
+        watercolor(ctx, layer, c, { cx: 0, cy: ly, r: lw * 1.1, salt: 70 + i * 7 });
+        if (i === 0) hatch(ctx, layer, -lw, ly + r * 0.05, lw * 2, r * 0.3, { color: 'rgba(10,10,24,0.18)', spacing: 5, salt: 71 });
+        inkStroke(ctx, layer, '#000000', 3.5, { salt: 70 + i * 7 });
       });
       ctx.fillStyle = '#14142B';
-      ctx.beginPath();
-      ctx.arc(-r * 0.26, -r * 0.55, 5.5, 0, Math.PI * 2);
-      ctx.arc(r * 0.26, -r * 0.55, 5.5, 0, Math.PI * 2);
+      traceRoughCircle(ctx, -r * 0.26, -r * 0.55, 5.5, { salt: 72 });
       ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0, -r * 0.3, r * 0.2, r * 0.12, 0, 0, Math.PI * 2);
+      traceRoughCircle(ctx, r * 0.26, -r * 0.55, 5.5, { salt: 73 });
+      ctx.fill();
+      traceRoughEllipse(ctx, 0, -r * 0.3, r * 0.2, r * 0.12, { salt: 74 });
       ctx.fill();
       // flies
       ctx.fillStyle = '#14142B';
@@ -168,53 +160,40 @@ export class Boss {
       }
     } else {
       // THE LAST ORDER — dark kitchen god: tall hat, robe, ladle
-      ctx.fillStyle = '#241E3E';
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.75, r * 0.9);
-      ctx.lineTo(-r * 0.5, -r * 0.3);
-      ctx.lineTo(r * 0.5, -r * 0.3);
-      ctx.lineTo(r * 0.75, r * 0.9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#C9B8FF';
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.45, r * 0.42, 0, Math.PI * 2);
-      ctx.fill();
+      const robe = (s) => traceRoughPoly(ctx, [[-r * 0.75, r * 0.9], [-r * 0.5, -r * 0.3], [r * 0.5, -r * 0.3], [r * 0.75, r * 0.9]], { closed: true, salt: s });
+      watercolor(ctx, robe, '#241E3E', { cx: 0, cy: r * 0.3, r: r * 0.9, salt: 75 });
+      hatch(ctx, robe, -r * 0.75, r * 0.3, r * 1.5, r * 0.6, { color: 'rgba(0,0,0,0.35)', spacing: 5, salt: 76 });
+      inkStroke(ctx, robe, '#000000', 4, { salt: 75 });
+      const head = (s) => traceRoughCircle(ctx, 0, -r * 0.45, r * 0.42, { salt: s });
+      watercolor(ctx, head, '#C9B8FF', { cx: 0, cy: -r * 0.45, r: r * 0.5, salt: 77 });
+      inkStroke(ctx, head, '#000000', 3.5, { salt: 77 });
       // tall chef hat
-      ctx.fillStyle = '#FFF3E0';
-      ctx.fillRect(-r * 0.34, -r * 1.5, r * 0.68, r * 0.72);
-      ctx.beginPath();
-      ctx.arc(-r * 0.2, -r * 1.5, r * 0.24, 0, Math.PI * 2);
-      ctx.arc(r * 0.2, -r * 1.5, r * 0.24, 0, Math.PI * 2);
-      ctx.arc(0, -r * 1.62, r * 0.28, 0, Math.PI * 2);
-      ctx.fill();
+      const hatBand = (s) => traceRoughRect(ctx, -r * 0.34, -r * 1.5, r * 0.68, r * 0.72, { salt: s, r: 4 });
+      watercolor(ctx, hatBand, '#FFF3E0', { cx: 0, cy: -r * 1.14, r: r * 0.5, salt: 78 });
+      inkStroke(ctx, hatBand, '#000000', 3, { salt: 78 });
+      for (const [hx, hy, hr] of [[-r * 0.2, -r * 1.5, r * 0.24], [r * 0.2, -r * 1.5, r * 0.24], [0, -r * 1.62, r * 0.28]]) {
+        const puff = (s) => traceRoughCircle(ctx, hx, hy, hr, { salt: s });
+        watercolor(ctx, puff, '#FFF3E0', { cx: hx, cy: hy, r: hr * 1.2, salt: 79 });
+        inkStroke(ctx, puff, '#000000', 3, { salt: 79 });
+      }
       // glowing eyes + grin
       ctx.fillStyle = '#E63946';
-      ctx.beginPath();
-      ctx.arc(-r * 0.16, -r * 0.48, 4.5, 0, Math.PI * 2);
-      ctx.arc(r * 0.16, -r * 0.48, 4.5, 0, Math.PI * 2);
+      traceRoughCircle(ctx, -r * 0.16, -r * 0.48, 4.5, { salt: 80 });
       ctx.fill();
-      ctx.strokeStyle = '#14142B';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, -r * 0.34, r * 0.2, 0.25, Math.PI - 0.25);
-      ctx.stroke();
+      traceRoughCircle(ctx, r * 0.16, -r * 0.48, 4.5, { salt: 81 });
+      ctx.fill();
+      inkStroke(ctx, (s) => traceRoughEllipse(ctx, 0, -r * 0.34, r * 0.2, r * 0.2, { salt: s, a0: 0.25, a1: Math.PI - 0.25 }), '#14142B', 3.5, { salt: 82 });
       // ladle
-      ctx.strokeStyle = '#8A6A3A';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.55, -r * 0.1);
-      ctx.lineTo(r * 1.05, -r * 0.75);
-      ctx.stroke();
-      ctx.fillStyle = '#8A6A3A';
-      ctx.beginPath();
-      ctx.ellipse(r * 1.08, -r * 0.8, 11, 7, -0.7, 0, Math.PI * 2);
-      ctx.fill();
+      roughLine(ctx, r * 0.55, -r * 0.1, r * 1.05, -r * 0.75, { color: '#8A6A3A', width: 6, salt: 83 });
+      const ladleCup = (s) => traceRoughEllipse(ctx, r * 1.08, -r * 0.8, 11, 7, { salt: s, rot: -0.7 });
+      watercolor(ctx, ladleCup, '#8A6A3A', { cx: r * 1.08, cy: -r * 0.8, r: 13, salt: 84 });
+      inkStroke(ctx, ladleCup, '#000000', 2.5, { salt: 84 });
     }
     if (this.hitFlash > 0) {
       ctx.globalAlpha = this.hitFlash * 4;
       ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+      traceRoughCircle(ctx, 0, 0, r, { salt: 85 });
+      ctx.fill();
       ctx.globalAlpha = 1;
     }
     if (this.chargeState === 'aim') {

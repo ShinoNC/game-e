@@ -5,6 +5,7 @@
 
 import { clamp, dist } from '../engine/rng.js';
 import { ARENA } from './player.js';
+import { traceRoughCircle, inkStroke, roughLine, wob } from '../engine/ink.js';
 
 export class NoodleLasso {
   constructor(def) {
@@ -224,22 +225,26 @@ export class NoodleLasso {
 
   draw(ctx, fever, time) {
     if (this.mode === 'idle') {
-      // coiled noodle in hand
-      ctx.strokeStyle = this.def.color;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(this.points[0].x + 6, this.points[0].y + 4, 7, 0, Math.PI * 2);
-      ctx.stroke();
+      // coiled noodle in hand — a wobbly inked loop
+      inkStroke(ctx, (s) => traceRoughCircle(ctx, this.points[0].x + 6, this.points[0].y + 4, 7, { salt: s }), this.def.color, 4, { salt: 91 });
       return;
     }
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const trace = () => {
+    // hand-inked rope: every verlet point is nudged by the noise field
+    // so the strand wobbles like a drawn line, and the body is stroked
+    // twice (soft pass under firm pass) like a hand going over it
+    const jpts = this.points.map((p, i) => {
+      if (i === 0 || i === this.points.length - 1) return p;
+      const [wx, wy] = wob(p.x, p.y, 1.6, 92 + i);
+      return { x: wx, y: wy };
+    });
+    const trace = (pts) => {
       ctx.beginPath();
-      ctx.moveTo(this.points[0].x, this.points[0].y);
-      for (let i = 1; i < this.points.length; i++) {
-        const p = this.points[i], q = this.points[i - 1];
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        const p = pts[i], q = pts[i - 1];
         ctx.quadraticCurveTo(q.x, q.y, (q.x + p.x) / 2, (q.y + p.y) / 2);
       }
       ctx.stroke();
@@ -248,33 +253,30 @@ export class NoodleLasso {
     // living noodle reads as a lit strand across the whole market
     ctx.strokeStyle = fever ? 'rgba(255,90,60,0.5)' : 'rgba(255,179,71,0.30)';
     ctx.lineWidth = this.def.thickness + 11;
-    trace();
+    trace(jpts);
     ctx.strokeStyle = fever ? 'rgba(255,90,60,0.55)' : 'rgba(255,209,102,0.38)';
     ctx.lineWidth = this.def.thickness + 6;
-    trace();
-    // noodle body in the noodle's own colour
+    trace(jpts);
+    // noodle body in the noodle's own colour — soft pass, then firm
     ctx.strokeStyle = this.def.color;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = this.def.thickness * 1.4;
+    trace(jpts);
+    ctx.globalAlpha = 1;
     ctx.lineWidth = this.def.thickness;
-    trace();
+    trace(jpts);
     // bright jade core line down the middle
     ctx.strokeStyle = fever ? '#FFD166' : this.def.glow;
     ctx.lineWidth = Math.max(2, this.def.thickness * 0.45);
-    trace();
+    trace(jpts);
     // tip knot + sparkle star
     ctx.fillStyle = this.def.glow;
-    ctx.beginPath();
-    ctx.arc(this.tipX, this.tipY, this.def.thickness * 0.9, 0, Math.PI * 2);
+    traceRoughCircle(ctx, this.tipX, this.tipY, this.def.thickness * 0.9, { salt: 93 });
     ctx.fill();
     const spark = 0.7 + 0.3 * Math.sin(time * 9);
     const sr = (this.def.thickness + 7) * spark;
-    ctx.strokeStyle = 'rgba(255,243,224,0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(this.tipX - sr, this.tipY);
-    ctx.lineTo(this.tipX + sr, this.tipY);
-    ctx.moveTo(this.tipX, this.tipY - sr);
-    ctx.lineTo(this.tipX, this.tipY + sr);
-    ctx.stroke();
+    roughLine(ctx, this.tipX - sr, this.tipY, this.tipX + sr, this.tipY, { color: 'rgba(255,243,224,0.9)', width: 2, salt: 94 });
+    roughLine(ctx, this.tipX, this.tipY - sr, this.tipX, this.tipY + sr, { color: 'rgba(255,243,224,0.9)', width: 2, salt: 95 });
     ctx.restore();
   }
 }

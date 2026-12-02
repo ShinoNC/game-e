@@ -3,12 +3,22 @@
 // fill), Baloo 2 labels, panel chrome, hard sprite shadows, hand-drawn
 // vector score numerals, and the WCAG contrast guard for the HUD audit.
 
+import { traceRoughRect, traceRoughPoly, inkStroke, roughLine, wob } from './ink.js';
+
 export function outlinedText(ctx, text, x, y, size, fill, align = 'center', lineWidth = 0) {
   ctx.font = `${size}px BebasNeue, sans-serif`;
   ctx.textAlign = align;
   ctx.lineWidth = lineWidth || Math.max(4, size * 0.28);
   ctx.strokeStyle = '#000000';
   ctx.lineJoin = 'round';
+  // double-struck ink: a soft offset pass under the firm outline, the
+  // way a hand goes over a letter twice — same size, same contrast
+  const [ox, oy] = wob(x, y, 0.8, 301);
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = (lineWidth || Math.max(4, size * 0.28)) * 1.2;
+  ctx.strokeText(text, ox, oy);
+  ctx.restore();
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;
   ctx.fillText(text, x, y);
@@ -22,20 +32,17 @@ export function labelText(ctx, text, x, y, size, fill, align = 'left') {
 }
 
 // Panel chrome: near-black fill, 3px black border, 2px accent inset,
-// optional 18px header with a 2px underline.
+// optional 18px header with a 2px underline. The fill stays flat and
+// dark (contrast untouched); only the borders wobble like ruled ink.
 export function panelChrome(ctx, x, y, w, h, accent = '#FFB347', header = null) {
   ctx.fillStyle = 'rgba(8,6,18,0.95)';
   ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = '#000000';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  const salt = 310 + Math.round(x + y) % 50;
+  inkStroke(ctx, (s) => traceRoughRect(ctx, x + 1.5, y + 1.5, w - 3, h - 3, { salt: s, amp: 0.9 }), '#000000', 3, { salt });
+  inkStroke(ctx, (s) => traceRoughRect(ctx, x + 5, y + 5, w - 10, h - 10, { salt: s, amp: 0.8 }), accent, 2, { salt: salt + 1 });
   if (header) {
     labelText(ctx, header, x + 14, y + 24, 18, accent, 'left');
-    ctx.fillStyle = accent;
-    ctx.fillRect(x + 14, y + 30, w - 28, 2);
+    roughLine(ctx, x + 14, y + 31, x + w - 14, y + 31, { color: accent, width: 2, salt: salt + 2, taper: false });
   }
 }
 
@@ -45,12 +52,7 @@ export function hardShadow(ctx, x, y, w, h) {
   const dx = len * Math.cos(Math.PI / 6);
   const dy = len * Math.sin(Math.PI / 6) * 0.35;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.beginPath();
-  ctx.moveTo(x - w / 2, y);
-  ctx.lineTo(x + w / 2, y);
-  ctx.lineTo(x + w / 2 + dx, y + dy);
-  ctx.lineTo(x - w / 2 + dx, y + dy);
-  ctx.closePath();
+  traceRoughPoly(ctx, [[x - w / 2, y], [x + w / 2, y], [x + w / 2 + dx, y + dy], [x - w / 2 + dx, y + dy]], { closed: true, salt: 320 });
   ctx.fill();
 }
 
@@ -59,9 +61,7 @@ export function barMeter(ctx, x, y, w, h, frac, color) {
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = color;
   ctx.fillRect(x, y, Math.max(0, Math.min(1, frac)) * w, h);
-  ctx.strokeStyle = '#000000';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(x, y, w, h);
+  inkStroke(ctx, (s) => traceRoughRect(ctx, x, y, w, h, { salt: s, amp: 0.6 }), '#000000', 1.5, { salt: 321 });
 }
 
 // Hand-drawn vector numerals (seven-segment style strokes) for the score,
@@ -79,16 +79,12 @@ export function drawVectorNumber(ctx, value, x, y, h, color, align = 'right') {
   const gap = h * 0.14;
   const totalW = s.length * w + (s.length - 1) * gap;
   let cx = align === 'right' ? x - totalW : align === 'center' ? x - totalW / 2 : x;
-  ctx.strokeStyle = color;
-  ctx.lineWidth = Math.max(2.5, h * 0.11);
-  ctx.lineCap = 'round';
+  const segW = Math.max(2.5, h * 0.11);
   const t = h * 0.06;
+  let ci = 0;
   for (const ch of s) {
     if (ch === ',') {
-      ctx.beginPath();
-      ctx.moveTo(cx + w * 0.6, y - t);
-      ctx.lineTo(cx + w * 0.35, y + h * 0.08);
-      ctx.stroke();
+      roughLine(ctx, cx + w * 0.6, y - t, cx + w * 0.35, y + h * 0.08, { color, width: segW, salt: 330 + ci, amp: 0.5 });
     } else {
       const seg = SEG[ch] || SEG['0'];
       const pts = [
@@ -100,11 +96,10 @@ export function drawVectorNumber(ctx, value, x, y, h, color, align = 'right') {
         [cx, y - h + t, cx, y - h / 2 - t],            // upper left
         [cx + t, y - h / 2, cx + w - t, y - h / 2],    // middle
       ];
-      ctx.beginPath();
-      seg.forEach((on, i) => { if (on) { ctx.moveTo(pts[i][0], pts[i][1]); ctx.lineTo(pts[i][2], pts[i][3]); } });
-      ctx.stroke();
+      seg.forEach((on, i) => { if (on) roughLine(ctx, pts[i][0], pts[i][1], pts[i][2], pts[i][3], { color, width: segW, salt: 330 + ci * 7 + i, amp: 0.5 }); });
     }
     cx += w + gap;
+    ci++;
   }
   return totalW;
 }

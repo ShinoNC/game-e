@@ -1,6 +1,8 @@
 // world/stains.js — broth stains and spirit scorch marks that accumulate
 // on the market floor as the night goes on. The arena remembers the fight.
 
+import { traceRoughEllipse } from '../engine/ink.js';
+
 export class FloorStains {
   constructor(cap = 160) {
     this.stains = [];
@@ -23,16 +25,16 @@ export class FloorStains {
   clear() { this.stains.length = 0; }
 
   draw(ctx) {
-    for (const s of this.stains) {
+    this.stains.forEach((s, si) => {
       ctx.fillStyle = s.color;
       for (let i = 0; i < s.blobs; i++) {
         const a = s.rot + (i / s.blobs) * Math.PI * 2;
         const bx = s.x + Math.cos(a) * s.r * 0.4;
         const by = s.y + Math.sin(a) * s.r * 0.22;
-        ctx.beginPath();
-        ctx.ellipse(bx, by, s.r * 0.62, s.r * 0.3, a, 0, Math.PI * 2);
+        // splat edges wobble like spilled broth soaking into paper
+        traceRoughEllipse(ctx, bx, by, s.r * 0.62, s.r * 0.3, { salt: 350 + si * 5 + i, rot: a, amp: 2 });
         ctx.fill();
       }
-    }
+    });
   }
 }

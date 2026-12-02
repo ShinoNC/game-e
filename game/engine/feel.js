@@ -6,6 +6,7 @@
 // fixed tick and shake draws from the seeded rng.
 
 import { TUNING } from './tuning.js';
+import { inkText } from './ink.js';
 
 // The three feedback tiers, with the numbers every call site shares:
 // trauma on a 0–1 scale (shake pixels = trauma × 22), hit-stop in
@@ -121,17 +122,11 @@ export class Feel {
       if (c.rot) ctx.rotate(c.rot);
       ctx.globalAlpha = Math.min(1, t * 2.2);
       ctx.font = `700 ${Math.round(c.size * pop)}px SlurpSans, sans-serif`;
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = c.outline || 'rgba(20,20,43,0.92)';
-      ctx.strokeText(c.text, 0, 0);
-      ctx.fillStyle = c.color;
-      ctx.fillText(c.text, 0, 0);
+      // hand-inked callout: double-struck outline, same font and size
+      inkText(ctx, c.text, 0, 0, { fill: c.color, outline: c.outline || 'rgba(20,20,43,0.92)', lineWidth: 10, salt: 340 + i });
       if (c.sub) {
         ctx.font = '700 24px SlurpSans, sans-serif';
-        ctx.lineWidth = 6;
-        ctx.strokeText(c.sub, 0, 34);
-        ctx.fillStyle = '#FFF3E0';
-        ctx.fillText(c.sub, 0, 34);
+        inkText(ctx, c.sub, 0, 34, { fill: '#FFF3E0', outline: c.outline || 'rgba(20,20,43,0.92)', lineWidth: 6, salt: 341 + i });
       }
       ctx.restore();
     });

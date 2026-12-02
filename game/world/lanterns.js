@@ -2,6 +2,7 @@
 // the market, swaying gently. The warm light source of the whole scene.
 
 import { PALETTE, withAlpha } from '../engine/palette.js';
+import { traceRoughEllipse, traceRoughRect, inkStroke, roughLine, watercolor } from '../engine/ink.js';
 
 export class LanternStrings {
   constructor(rng) {
@@ -47,54 +48,45 @@ export class LanternStrings {
       // far string reads smaller and dimmer — the depth cue between the
       // two layers
       ctx.globalAlpha = s.layer === 0 ? 0.62 : 1;
-      // wire with sag between anchors
-      ctx.strokeStyle = 'rgba(20,20,43,0.85)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-10, s.y - 26);
-      for (const it of s.items) {
-        ctx.quadraticCurveTo(it.x - 40, s.y - 26 + it.sag, it.x, s.y - 18 + it.sag * 0.4);
-      }
-      ctx.lineTo(1034, s.y - 26);
-      ctx.stroke();
-      for (const it of s.items) {
+      // wire with sag between anchors — hand-strung, wobbling
+      let wx = -10, wy = s.y - 26;
+      s.items.forEach((it, ii) => {
+        roughLine(ctx, wx, wy, it.x - 40, s.y - 26 + it.sag, { color: 'rgba(20,20,43,0.85)', width: 2, salt: 230 + s.layer * 20 + ii, taper: false });
+        roughLine(ctx, it.x - 40, s.y - 26 + it.sag, it.x, s.y - 18 + it.sag * 0.4, { color: 'rgba(20,20,43,0.85)', width: 2, salt: 231 + s.layer * 20 + ii, taper: false });
+        wx = it.x; wy = s.y - 18 + it.sag * 0.4;
+      });
+      roughLine(ctx, wx, wy, 1034, s.y - 26, { color: 'rgba(20,20,43,0.85)', width: 2, salt: 232 + s.layer * 20, taper: false });
+      s.items.forEach((it, ii) => {
         const sway = Math.sin(time * 0.9 + it.phase) * 3;
         const x = it.x + sway;
         const y = s.y - 18 + it.sag * 0.4 + it.size;
         const flicker = 0.88 + 0.12 * Math.sin(time * 7 + it.phase * 3);
+        const salt = 240 + s.layer * 20 + ii;
         // glow
         ctx.fillStyle = withAlpha(it.hue === 'red' ? '#E63946' : '#FF9E4A', 0.14 * flicker);
         ctx.beginPath();
         ctx.arc(x, y, it.size * 2.6, 0, Math.PI * 2);
         ctx.fill();
-        // body
-        const g = ctx.createRadialGradient(x, y - it.size * 0.2, 1, x, y, it.size * 1.15);
-        g.addColorStop(0, '#FFD166');
-        g.addColorStop(0.65, it.hue === 'red' ? '#E63946' : '#FF9E4A');
-        g.addColorStop(1, it.hue === 'red' ? '#B23A48' : '#E07B2A');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.ellipse(x, y, it.size * 0.82, it.size, 0, 0, Math.PI * 2);
+        // body — paper lantern washed in watercolor, inked rim
+        const body = (st) => traceRoughEllipse(ctx, x, y, it.size * 0.82, it.size, { salt: st });
+        watercolor(ctx, body, it.hue === 'red' ? '#E63946' : '#FF9E4A', { cx: x, cy: y - it.size * 0.2, r: it.size * 1.2, salt });
+        // hot core where the flame sits
+        ctx.fillStyle = 'rgba(255,209,102,0.55)';
+        traceRoughEllipse(ctx, x, y - it.size * 0.15, it.size * 0.4, it.size * 0.5, { salt: salt + 1 });
         ctx.fill();
+        inkStroke(ctx, body, 'rgba(60,20,10,0.8)', 1.8, { salt });
         // ribs
-        ctx.strokeStyle = 'rgba(120,40,20,0.45)';
-        ctx.lineWidth = 1;
         for (const fx of [-0.5, 0, 0.5]) {
-          ctx.beginPath();
-          ctx.ellipse(x + fx * it.size * 0.5, y, it.size * 0.3, it.size * 0.95, 0, 0, Math.PI * 2);
-          ctx.stroke();
+          inkStroke(ctx, (st) => traceRoughEllipse(ctx, x + fx * it.size * 0.5, y, it.size * 0.3, it.size * 0.95, { salt: st }), 'rgba(120,40,20,0.45)', 1, { salt: salt + 2 });
         }
         // caps + tassel
         ctx.fillStyle = '#7A2E1D';
-        ctx.fillRect(x - 4, y - it.size - 3, 8, 4);
-        ctx.fillRect(x - 4, y + it.size - 1, 8, 4);
-        ctx.strokeStyle = '#FFD166';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(x, y + it.size + 3);
-        ctx.lineTo(x + sway * 0.4, y + it.size + 11);
-        ctx.stroke();
-      }
+        traceRoughRect(ctx, x - 4, y - it.size - 3, 8, 4, { salt, amp: 0.5 });
+        ctx.fill();
+        traceRoughRect(ctx, x - 4, y + it.size - 1, 8, 4, { salt: salt + 1, amp: 0.5 });
+        ctx.fill();
+        roughLine(ctx, x, y + it.size + 3, x + sway * 0.4, y + it.size + 11, { color: '#FFD166', width: 1.6, salt });
+      });
       ctx.globalAlpha = 1;
     }
   }

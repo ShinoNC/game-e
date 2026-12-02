@@ -3,6 +3,7 @@
 
 import { clamp } from '../engine/rng.js';
 import { TUNING } from '../engine/tuning.js';
+import { traceRoughEllipse, traceRoughCircle, traceRoughPoly, traceRoughRect, inkStroke, roughLine, watercolor, hatch } from '../engine/ink.js';
 
 export const ARENA = { left: 46, right: 978, top: 150, bottom: 532 };
 
@@ -89,7 +90,7 @@ export class Player {
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
     const ink = '#000000';
-    const outline = (w = 4) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.stroke(); };
+    const outline = (traceFn, w = 4) => inkStroke(ctx, traceFn, ink, w, { salt: 41 });
     // lantern glow halo so the chef pops off the night market
     const glow = ctx.createRadialGradient(x, y - 12, 6, x, y - 12, 56 * s);
     glow.addColorStop(0, 'rgba(255,179,71,0.30)');
@@ -98,12 +99,7 @@ export class Player {
     ctx.beginPath(); ctx.arc(x, y - 12, 56 * s, 0, Math.PI * 2); ctx.fill();
     // hard shadow: parallelogram skewed 30°, 1.8× height
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
-    ctx.beginPath();
-    ctx.moveTo(x - 20, this.y + 34);
-    ctx.lineTo(x + 20, this.y + 34);
-    ctx.lineTo(x + 20 + 150, this.y + 34 + 30);
-    ctx.lineTo(x - 20 + 150, this.y + 34 + 30);
-    ctx.closePath();
+    traceRoughPoly(ctx, [[x - 20, this.y + 34], [x + 20, this.y + 34], [x + 20 + 150, this.y + 34 + 30], [x - 20 + 150, this.y + 34 + 30]], { closed: true, salt: 42 });
     ctx.fill();
     // body scaled around the feet; the noodle arm + hand draw after the
     // restore in world coords so the hand stays on the rope origin
@@ -111,86 +107,56 @@ export class Player {
     ctx.translate(x, this.y + 34);
     ctx.scale(s, s);
     ctx.translate(-x, -(this.y + 34));
-    // legs / robe skirt
-    ctx.fillStyle = this.hurtT > 0 ? '#E63946' : '#2A2A55';
-    ctx.beginPath();
-    ctx.roundRect(x - 17, y + 6, 34, 28, 8);
-    ctx.fill(); outline();
+    // legs / robe skirt — watercolor wash, hatched hem, inked edge
+    const skirt = (st) => traceRoughRect(ctx, x - 17, y + 6, 34, 28, { salt: st, r: 8 });
+    watercolor(ctx, skirt, this.hurtT > 0 ? '#E63946' : '#2A2A55', { cx: x, cy: y + 20, r: 26, salt: 43 });
+    hatch(ctx, skirt, x - 17, y + 22, 34, 12, { color: 'rgba(0,0,0,0.25)', spacing: 4, salt: 43 });
+    outline(skirt);
     // torso + cream apron
-    ctx.fillStyle = this.hurtT > 0 ? '#E63946' : '#34346B';
-    ctx.beginPath();
-    ctx.roundRect(x - 19, y - 22, 38, 32, 9);
-    ctx.fill(); outline();
-    ctx.fillStyle = '#FFF3E0';
-    ctx.beginPath();
-    ctx.roundRect(x - 13, y - 14, 26, 26, 6);
-    ctx.fill(); outline(3);
+    const torso = (st) => traceRoughRect(ctx, x - 19, y - 22, 38, 32, { salt: st, r: 9 });
+    watercolor(ctx, torso, this.hurtT > 0 ? '#E63946' : '#34346B', { cx: x, cy: y - 6, r: 28, salt: 44 });
+    outline(torso);
+    const apron = (st) => traceRoughRect(ctx, x - 13, y - 14, 26, 26, { salt: st, r: 6 });
+    watercolor(ctx, apron, '#FFF3E0', { cx: x, cy: y - 1, r: 20, salt: 45 });
+    outline(apron, 3);
     // vermillion belt
     ctx.fillStyle = '#E63946';
-    ctx.fillRect(x - 13, y + 2, 26, 5);
+    traceRoughRect(ctx, x - 13, y + 2, 26, 5, { salt: 46, amp: 0.6 });
+    ctx.fill();
     // head
-    ctx.fillStyle = '#F2C894';
-    ctx.beginPath();
-    ctx.arc(x, y - 32, 12, 0, Math.PI * 2);
-    ctx.fill(); outline();
+    const head = (st) => traceRoughCircle(ctx, x, y - 32, 12, { salt: st });
+    watercolor(ctx, head, '#F2C894', { cx: x, cy: y - 32, r: 14, salt: 47 });
+    outline(head);
     // conical hat with bowl badge
-    ctx.fillStyle = '#E8C98A';
-    ctx.beginPath();
-    ctx.moveTo(x - 26, y - 40);
-    ctx.lineTo(x, y - 58);
-    ctx.lineTo(x + 26, y - 40);
-    ctx.closePath();
-    ctx.fill(); outline();
+    const hat = (st) => traceRoughPoly(ctx, [[x - 26, y - 40], [x, y - 58], [x + 26, y - 40]], { closed: true, salt: st });
+    watercolor(ctx, hat, '#E8C98A', { cx: x, cy: y - 46, r: 24, salt: 48 });
+    hatch(ctx, hat, x - 26, y - 58, 52, 18, { color: 'rgba(120,90,40,0.22)', spacing: 4, salt: 48 });
+    outline(hat);
     ctx.fillStyle = '#E63946';
-    ctx.beginPath();
-    ctx.arc(x, y - 47, 5, 0, Math.PI);
+    traceRoughEllipse(ctx, x, y - 47, 5, 5, { salt: 49, a0: 0, a1: Math.PI });
     ctx.closePath();
     ctx.fill();
     // eyes toward facing
     ctx.fillStyle = '#14142B';
-    ctx.beginPath();
-    ctx.arc(x + f * 4 - 4, y - 32, 2.1, 0, Math.PI * 2);
-    ctx.arc(x + f * 4 + 4, y - 32, 2.1, 0, Math.PI * 2);
+    traceRoughCircle(ctx, x + f * 4 - 4, y - 32, 2.1, { salt: 50 });
+    ctx.fill();
+    traceRoughCircle(ctx, x + f * 4 + 4, y - 32, 2.1, { salt: 51 });
     ctx.fill();
     // ladle arm (free hand, opposite the noodle hand)
     const lx = x - f * 22, ly = y - 6 + Math.sin(this.walkPhase) * 2;
-    ctx.strokeStyle = '#34346B';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - f * 14, y - 14);
-    ctx.lineTo(lx, ly);
-    ctx.stroke();
-    ctx.strokeStyle = '#8A6A3A';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(lx, ly);
-    ctx.lineTo(lx - f * 8, ly - 12);
-    ctx.stroke();
-    ctx.fillStyle = '#C8C8D8';
-    ctx.beginPath();
-    ctx.arc(lx - f * 9, ly - 14, 6, 0, Math.PI * 2);
-    ctx.fill(); outline(2.5);
+    roughLine(ctx, x - f * 14, y - 14, lx, ly, { color: '#34346B', width: 8, salt: 52 });
+    roughLine(ctx, lx, ly, lx - f * 8, ly - 12, { color: '#8A6A3A', width: 3.5, salt: 53 });
+    const ladle = (st) => traceRoughCircle(ctx, lx - f * 9, ly - 14, 6, { salt: st });
+    watercolor(ctx, ladle, '#C8C8D8', { cx: lx - f * 9, cy: ly - 14, r: 8, salt: 54 });
+    outline(ladle, 2.5);
     ctx.restore();
     // noodle arm to hand (world coords — the rope starts at the hand)
-    ctx.strokeStyle = '#34346B';
-    ctx.lineWidth = 8;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    // shoulder point after the feet-anchored body scale
-    ctx.moveTo(x + f * 14 * s, this.y + 34 + (bob * 0.4 - 48) * s);
-    ctx.lineTo(this.handX, this.handY);
-    ctx.stroke();
-    ctx.fillStyle = '#F2C894';
-    ctx.beginPath();
-    ctx.arc(this.handX, this.handY, 5.5, 0, Math.PI * 2);
-    ctx.fill(); outline(2.5);
+    roughLine(ctx, x + f * 14 * s, this.y + 34 + (bob * 0.4 - 48) * s, this.handX, this.handY, { color: '#34346B', width: 8, salt: 55 });
+    const hand = (st) => traceRoughCircle(ctx, this.handX, this.handY, 5.5, { salt: st });
+    watercolor(ctx, hand, '#F2C894', { cx: this.handX, cy: this.handY, r: 7, salt: 56 });
+    outline(hand, 2.5);
     if (fever) {
-      ctx.strokeStyle = 'rgba(255,90,60,0.85)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(x, y - 8, (40 + Math.sin(time * 9) * 2.5) * s, 0, Math.PI * 2);
-      ctx.stroke();
+      inkStroke(ctx, (st) => traceRoughCircle(ctx, x, y - 8, (40 + Math.sin(time * 9) * 2.5) * s, { salt: st }), 'rgba(255,90,60,0.85)', 3, { salt: 57 });
     }
     ctx.restore();
   }

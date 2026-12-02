@@ -2,6 +2,7 @@
 // around the stall that slows and scalds every spirit it touches.
 
 import { dist } from '../engine/rng.js';
+import { traceRoughCircle, inkStroke } from '../engine/ink.js';
 
 export class BrothMeter {
   constructor() {
@@ -51,16 +52,8 @@ export class BrothMeter {
     const t = this.splashT / 0.45;
     ctx.save();
     ctx.globalAlpha = t * 0.8;
-    ctx.strokeStyle = '#E8A838';
-    ctx.lineWidth = 10 * t + 2;
-    ctx.beginPath();
-    ctx.arc(chefX, chefY, this.splashR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.strokeStyle = '#F6C667';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(chefX, chefY, this.splashR * 0.82, 0, Math.PI * 2);
-    ctx.stroke();
+    inkStroke(ctx, (s) => traceRoughCircle(ctx, chefX, chefY, this.splashR, { salt: s, amp: 2.2 }), '#E8A838', 10 * t + 2, { salt: 101 });
+    inkStroke(ctx, (s) => traceRoughCircle(ctx, chefX, chefY, this.splashR * 0.82, { salt: s, amp: 2 }), '#F6C667', 3, { salt: 102 });
     ctx.restore();
   }
 }
