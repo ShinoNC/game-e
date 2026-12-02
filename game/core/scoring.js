@@ -29,6 +29,9 @@ export class Scoring {
     this.heatT = 0; // seconds of HEAT left
     this.heatDur = 6;
     this.bestChain = 0;
+    this.chainGuard = false; // STORM NOODLE synergy arms the guard
+    this.chainGuardCd = 0;
+    this.justGuarded = false;
     this.announced = new Set();
     this.lastMilestone = null;
     this.lastMilestoneAt = 0;
@@ -79,13 +82,21 @@ export class Scoring {
   }
 
   update(dt) {
+    if (this.chainGuardCd > 0) this.chainGuardCd -= dt;
     if (this.chainT > 0) {
       this.chainT -= dt;
       if (this.chainT <= 0) {
-        this.chain = 0;
-        this.multiplier = 1;
-        this.announced.clear();
-        this.lastMilestone = null;
+        // STORM NOODLE: the chain survives one expiry every 30s
+        if (this.chainGuard && this.chainGuardCd <= 0 && this.chain > 0) {
+          this.chainT = 2;
+          this.chainGuardCd = 30;
+          this.justGuarded = true;
+        } else {
+          this.chain = 0;
+          this.multiplier = 1;
+          this.announced.clear();
+          this.lastMilestone = null;
+        }
       }
     }
     if (this.feverT > 0) this.feverT -= dt;

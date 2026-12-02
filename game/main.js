@@ -22,7 +22,7 @@ import { Boss } from './core/boss.js';
 import { NOODLE_DEFS } from './content/noodles-def.js';
 import { nightDef, nightTotalSpirits } from './content/nights.js';
 import { bossDef } from './content/bosses.js';
-import { draftThree, recipeById, RECIPE_SETS, draftCost } from './content/recipes.js';
+import { draftThree, recipeById, RECIPE_SETS, SYNERGIES, draftCost } from './content/recipes.js';
 import { Market } from './world/market.js';
 import { LanternStrings } from './world/lanterns.js';
 import { FloorStains } from './world/stains.js';
@@ -276,6 +276,8 @@ function nightCleared() {
 
 // One scored skill shot: feed the STYLE meter; a rank rise announces
 // itself (callout + climb + shake) and the run remembers its peak.
+const hasSynergy = (id) => (state.synergiesDone || []).includes(id);
+
 function styleEvent(kind) {
   const rose = style.add(kind);
   state.styleBest = ['C', 'B', 'A', 'S', 'SS'][style.bestRankIdx];
@@ -352,6 +354,16 @@ const events = {
     const hs = 0.055 + Math.min(0.045, scoring.chain * 0.004);
     const trauma = 0.35 + Math.min(0.3, Math.max(0, noodle.whipHits - 1) * 0.1);
     feel.feedback('medium', { freeze: [player, s], hitStop: hs, trauma });
+    // BURNING TONGUE: the scorch jumps to every spirit crowded near
+    if (hasSynergy('burning-tongue')) {
+      for (const n of spirits) {
+        if (n === s || n.state !== 'free' || n.hp <= 0) continue;
+        if (dist(s.x, s.y, n.x, n.y) < 90) {
+          particles.sparks(n.x, n.y, 4, rng, '#FF7A3C');
+          damageSpirit(n, 1, 'burn');
+        }
+      }
+    }
   },
   onKO(s, source) {
     state.spiritsSlurped += 1;
@@ -369,7 +381,7 @@ const events = {
     // BEST tracks the live score too — a run that ends without
     // finishRun (quit to title mid-run) must not leave BEST at 0
     if (state.score > state.bestScore) state.bestScore = state.score;
-    const tipGain = Math.round(gained / 4);
+    const tipGain = Math.round((gained / 4) * (hasSynergy('sweet-tooth') ? 1.25 : 1));
     state.tips += tipGain;
     state.runTips += tipGain;
     state.lifeTips += tipGain;
@@ -393,6 +405,12 @@ const events = {
     if (state.mods.bonusSpark && state.koCount % 10 === 0) {
       state.score += 500;
       feel.floater(s.x, s.y - 40, 'ROCK SUGAR +500', '#FFD166', 20);
+    }
+    // GOLDEN HOUR: every fifth KO bursts into fireworks and +250
+    if (hasSynergy('golden-hour') && state.koCount % 5 === 0) {
+      state.score += 250;
+      particles.sparks(s.x, s.y, 16, rng, '#FFD166');
+      feel.floater(s.x, s.y - 58, 'GOLDEN HOUR +250', '#FFD166', 20);
     }
     if (scoring.chain >= 5) camera.punch(0.03);
     audio.slap();
@@ -706,7 +724,12 @@ function updatePlaying(dt, demo = false) {
   noodle.update(dt, player.handX, player.handY, player.x, player.y, spirits, mods, events);
   }
   broth.update(dt, player.x, player.y, spirits, events, mods);
+  scoring.chainGuard = hasSynergy('storm-noodle');
   scoring.update(dt);
+  if (scoring.justGuarded) {
+    scoring.justGuarded = false;
+    feel.floater(player.x, player.y - 48, 'RESERVED!', '#9EC1FF', 20);
+  }
   style.update(dt);
 
   // --- mid-night event: at half the serve quota, one 45s event rolls
@@ -758,8 +781,20 @@ function updatePlaying(dt, demo = false) {
   }
 
   // --- spirits (frozen victims hold their pose)
+  const magnet = hasSynergy('ghost-magnet');
+  const steamDash = hasSynergy('steam-engine') && player.dashT > 0;
   for (const s of spirits) {
     if ((s.freezeT || 0) > 0) { s.freezeT -= dt; continue; }
+    if (s.state === 'free' && s.hp > 0) {
+      const pd = dist(player.x, player.y, s.x, s.y);
+      // GHOST MAGNET: a gentle vortex pulls the market toward the chef
+      if (magnet && pd < 150 && pd > 1) {
+        s.x += ((player.x - s.x) / pd) * 34 * dt;
+        s.y += ((player.y - s.y) / pd) * 34 * dt;
+      }
+      // STEAM ENGINE: the dash trail scalds spirits it brushes past
+      if (steamDash && pd < 76) s.slowT = Math.max(s.slowT, 1.2);
+    }
     s.update(dt, player, rng, events, mods);
   }
   stains.update(dt);
@@ -1812,9 +1847,19 @@ function step(dt) {
         }
         state.tips -= cost;
         const setsBefore = new Set(state.setsDone || []);
+        const synsBefore = new Set(state.synergiesDone || []);
         state.applyRecipe(choice);
         audio.fanfare();
         startNight(state.night + 1);
+        // a synergy completed by this pick announces itself on the intro
+        for (const id of state.synergiesDone || []) {
+          if (synsBefore.has(id)) continue;
+          const syn = SYNERGIES.find((x) => x.id === id);
+          if (syn) {
+            feel.callout('SYNERGY UNLOCKED', `${syn.name} — ${syn.desc}`, '#FFD166', 44);
+            feel.flash('#FFD166', 0.18);
+          }
+        }
         // a set milestone reached by this pick announces itself on the
         // next night's intro (startNight clears floaters, so announce after)
         for (const id of state.setsDone || []) {

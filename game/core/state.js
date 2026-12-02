@@ -2,7 +2,7 @@
 // playing, paused, recipe draft, boss intro, victory, game over. One
 // object the whole game reads; screens render from it, the sim mutates it.
 
-import { RECIPE_SETS } from '../content/recipes.js';
+import { RECIPE_SETS, SYNERGIES } from '../content/recipes.js';
 
 export const SCREENS = {
   TITLE: 'title',
@@ -104,6 +104,7 @@ export class GameState {
     this.nightsSurvived = 0;
     this.ownedRecipes = [];
     this.setsDone = [];
+    this.synergiesDone = []; // cross-set synergy ids unlocked this run
     this.mods = {
       whipDamage: 0, brothMax: 1, splashDamage: 0, reach: 1, armor: 0,
       slowmo: 0, scoreMult: 1, dashCd: 1, chainWindow: 0, slowDur: 1,
@@ -145,6 +146,7 @@ export class GameState {
       koCount: this.koCount,
       ownedRecipes: [...this.ownedRecipes],
       setsDone: [...(this.setsDone || [])],
+      synergiesDone: [...(this.synergiesDone || [])],
       draftChoices: [...(this.draftChoices || [])],
       rerollsLeft: this.rerollsLeft,
       mods: { ...this.mods },
@@ -177,6 +179,7 @@ export class GameState {
     this.koCount = s.koCount;
     this.ownedRecipes = [...s.ownedRecipes];
     this.setsDone = [...s.setsDone];
+    this.synergiesDone = [...(s.synergiesDone ?? [])];
     this.draftChoices = [...(s.draftChoices ?? [])];
     this.rerollsLeft = s.rerollsLeft ?? this.rerollsLeft;
     this.mods = { ...s.mods };
@@ -209,6 +212,13 @@ export class GameState {
       if (have >= set.members.length && !this.setsDone?.includes(`${set.id}3`)) {
         (this.setsDone ??= []).push(`${set.id}3`);
         applyMod(set.mod);
+      }
+    }
+    // cross-set synergies unlock the moment both halves are drafted
+    for (const syn of SYNERGIES) {
+      if (syn.pair.every((id) => this.ownedRecipes.includes(id)) && !this.synergiesDone?.includes(syn.id)) {
+        (this.synergiesDone ??= []).push(syn.id);
+        if (syn.mod) applyMod(syn.mod);
       }
     }
   }

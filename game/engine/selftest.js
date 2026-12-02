@@ -12,6 +12,7 @@ import { NoodleLasso } from '../core/noodles.js';
 import { StyleMeter } from '../core/style.js';
 import { Scoring } from '../core/scoring.js';
 import { NightEvent, NIGHT_EVENTS } from '../core/events.js';
+import { SYNERGIES, recipeById } from '../content/recipes.js';
 import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
@@ -213,6 +214,38 @@ export function runSelfTests() {
     if (ev.active || ev.id !== null) return 'event never ended';
     ev.reset();
     if (ev.fired) return 'reset kept fired';
+    return true;
+  });
+
+  // 12. Synergies: all eight pairs exist with real recipes, a pair
+  //     unlocks exactly when its second half lands (mod folds in),
+  //     and the unlock survives the night-start snapshot roundtrip.
+  check('synergies', () => {
+    if (SYNERGIES.length !== 8) return `count=${SYNERGIES.length}`;
+    for (const s of SYNERGIES) {
+      for (const id of s.pair) if (!recipeById(id) || recipeById(id).id !== id) return `bad pair ${s.id}:${id}`;
+    }
+    const st = new GameState();
+    const syn = SYNERGIES.find((s) => s.id === 'ghost-magnet');
+    st.applyRecipe(recipeById(syn.pair[0]));
+    if ((st.synergiesDone || []).includes(syn.id)) return 'unlocked on first half';
+    const before = st.mods.catchRadius;
+    st.applyRecipe(recipeById(syn.pair[1]));
+    if (!(st.synergiesDone || []).includes(syn.id)) return 'not unlocked on pair';
+    if (Math.abs(st.mods.catchRadius - before * 1.4) > 1e-9) return `catchRadius=${st.mods.catchRadius}`;
+    st.snapshotNightStart();
+    st.synergiesDone = [];
+    st.restoreNightStart();
+    if (!(st.synergiesDone || []).includes(syn.id)) return 'snapshot lost synergy';
+    // STORM NOODLE guard: an armed chain survives one expiry per 30s
+    const sc = new Scoring();
+    sc.chainGuard = true;
+    sc.chain = 7; sc.chainT = 0.01;
+    sc.update(DT);
+    if (sc.chain !== 7 || !sc.justGuarded) return `guard chain=${sc.chain}`;
+    sc.chainT = 0.01;
+    sc.update(DT);
+    if (sc.chain !== 0) return 'guard fired twice inside cooldown';
     return true;
   });
 

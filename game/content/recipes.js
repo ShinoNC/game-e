@@ -31,6 +31,29 @@ export const RECIPE_SETS = [
   { id: 'fortune', name: 'FORTUNE SET', tag: 'FORTUNE', members: ['star-anise', 'rock-sugar', 'tangerine-peel'], bonus2: '+10% score', mod2: { scoreMult: 1.1 }, bonus: '+25% score', mod: { scoreMult: 1.25 } },
 ];
 
+// Cross-set synergies: eight named pairs that pay off the moment both
+// halves are drafted, whatever sets they belong to. `mod` folds into
+// the run modifiers at unlock; the rest are behaviours main.js reads
+// through state.synergiesDone.
+export const SYNERGIES = [
+  { id: 'burning-tongue', name: 'BURNING TONGUE', pair: ['chili-oil', 'szechuan-buzz'], desc: 'Whip hits scorch nearby spirits.' },
+  { id: 'ghost-magnet', name: 'GHOST MAGNET', pair: ['tangerine-peel', 'white-pepper'], desc: 'Catch radius +40%; spirits drift toward you.', mod: { catchRadius: 1.4 } },
+  { id: 'storm-noodle', name: 'STORM NOODLE', pair: ['five-spice', 'rice-wine'], desc: 'Your chain survives one expiry every 30s.' },
+  { id: 'golden-hour', name: 'GOLDEN HOUR', pair: ['star-anise', 'rock-sugar'], desc: 'Every 5th KO bursts +250 fireworks.' },
+  { id: 'steam-engine', name: 'STEAM ENGINE', pair: ['bamboo-steamer', 'ginger-snap'], desc: 'Dashing leaves steam that slows spirits.' },
+  { id: 'glass-cannon', name: 'GLASS CANNON', pair: ['black-garlic', 'peanut-crunch'], desc: 'Knockback ×2, boss damage +30%.', mod: { knockback: 2, bossDamage: 1.3 } },
+  { id: 'sweet-tooth', name: 'SWEET TOOTH', pair: ['rock-sugar', 'miso-heart'], desc: 'Tips +25%.' },
+  { id: 'midnight-oil', name: 'MIDNIGHT OIL', pair: ['vinegar-flash', 'soy-glaze'], desc: 'Sling speed +20%.', mod: { slingSpeed: 1.2 } },
+];
+
+export function synergyProgress(owned) {
+  return SYNERGIES.map((s) => ({
+    ...s,
+    have: s.pair.filter((id) => owned.includes(id)).length,
+    active: s.pair.every((id) => owned.includes(id)),
+  }));
+}
+
 export function setProgress(owned) {
   return RECIPE_SETS.map((s) => {
     const have = s.members.filter((m) => owned.includes(m)).length;
