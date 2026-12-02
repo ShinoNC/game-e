@@ -8,6 +8,8 @@ import { outlinedText, labelText, formatScore, panelChrome, barMeter } from '../
 import { drawLanternLife } from './hud.js';
 import { NOODLE_DEFS } from '../content/noodles-def.js';
 import { nightDef } from '../content/nights.js';
+import { recipeById } from '../content/recipes.js';
+import { drawIcon } from './cards.js';
 
 const COMPASS = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'];
 
@@ -54,7 +56,8 @@ export function drawDashboard(ctx, view, time) {
   const alive = spirits.filter((s) => s.hp > 0);
   const stamina = player.dashCd > 0 ? Math.max(0, 1 - player.dashCd / 1.1) : 1;
   const lasso = noodle.mode === 'idle' ? 1 : noodle.mode === 'flying' ? 0.6 : 0.92;
-  const served = state.spiritsSlurped;
+  const served = state.servedThisNight;
+  const serveTarget = state.serveTarget;
   const hearts = Math.max(0, Math.min(1, ((state.lives - 1) * 100 + player.hp) / 300));
   const goals = [state.nightsSurvived >= 1, state.bestChain >= 10, (state.bossesBeaten || 0) >= 1, state.night >= 7].filter(Boolean).length;
   const chili = nearest(alive, player, 'chili');
@@ -72,7 +75,7 @@ export function drawDashboard(ctx, view, time) {
     ] },
     { x: 268, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
       ['GOALS', `${goals}/4`, null, PALETTE.amber],
-      ['SERVED', `${served}/${waveTotal}${waveTotal && served >= waveTotal ? ' ✓' : ''}`, waveTotal ? served / waveTotal : 0, PALETTE.amber],
+      ['SERVED', serveTarget > 0 ? `${served}/${serveTarget}${served >= serveTarget ? ' ✓' : ''}` : `${served}`, serveTarget > 0 ? served / serveTarget : 0, PALETTE.amber],
       ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
       ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
     ] },
@@ -90,31 +93,54 @@ export function drawDashboard(ctx, view, time) {
     ] },
   ];
   for (const p of panels) {
-    panelChrome(ctx, p.x, 48, 236, 80, p.accent, p.title);
+    panelChrome(ctx, p.x, 48, 236, 92, p.accent, p.title);
     // 2×2 grid: label + value on one line, thin meter under the value.
-    // Panel is 80 tall (48..128) so row-2 meters (117..121) stay inside
-    // the chrome inset (bottom edge 123) with margin.
+    // Rows sit 20px apart (text at 100/120, meters at 104..108 and
+    // 124..128) so a meter never crosses the next row's glyphs — the
+    // panel is 92 tall (48..140), inset bottom edge at 135.
     p.rows.forEach(([label, value, frac, color], i) => {
       const col = i % 2, rowI = Math.floor(i / 2);
-      const rx = p.x + 12 + col * 110, ry = 98 + rowI * 16;
+      const rx = p.x + 12 + col * 110, ry = 100 + rowI * 20;
       labelText(ctx, label, rx, ry, 13, 'rgba(255,243,224,0.75)', 'left');
       labelText(ctx, value, rx + 102, ry, 15, color, 'right');
       if (frac !== null) barMeter(ctx, rx + 58, ry + 4, 44, 4, frac, color);
     });
   }
 
-  // drama chip: latest chain milestone (y134–174)
-  if (scoring.lastMilestone) {
-    const text = `${scoring.lastMilestone} ×${scoring.lastMilestoneAt}!`;
+  // event banner (y144–184, below the 92px panels): a live boss owns
+  // the banner with its phase name; otherwise the latest chain milestone
+  const bossLive = boss && boss.alive;
+  const banner = bossLive ? `${boss.def.name} · ${boss.phaseDef.name}`
+    : scoring.lastMilestone ? `${scoring.lastMilestone} ×${scoring.lastMilestoneAt}!` : null;
+  if (banner) {
     ctx.font = '44px BebasNeue, sans-serif';
-    const tw = ctx.measureText(text).width + 44;
+    const tw = ctx.measureText(banner).width + 44;
     const cx = (W - tw) / 2;
-    panelChrome(ctx, cx, 134, tw, 40, PALETTE.amber);
-    outlinedText(ctx, text, W / 2, 168, 44, PALETTE.amber, 'center');
+    panelChrome(ctx, cx, 144, tw, 40, bossLive ? PALETTE.vermillion : PALETTE.amber);
+    outlinedText(ctx, banner, W / 2, 178, 44, bossLive ? PALETTE.cream : PALETTE.amber, 'center');
   }
 
-  // warning pill (y178–202)
-  const warn = boss && boss.alive ? `⚠ ${boss.def.name} — ${boss.phaseDef.name}`
+  // status chips under the boss banner: spirits on the rope / slung,
+  // free spirits closing on the chef, and the score multiplier
+  if (bossLive) {
+    const spooked = spirits.filter((s) => s.hp > 0 && (s.state === 'held' || s.state === 'slung')).length;
+    const panic = spirits.filter((s) => s.hp > 0 && s.state === 'free' && Math.hypot(s.x - player.x, s.y - player.y) < 130).length;
+    const chips = [`SPOOKED ×${spooked}`, `PANIC ×${panic}`, `×${scoring.multiplier}`];
+    ctx.font = '700 16px Baloo2, sans-serif';
+    const widths = chips.map((c) => Math.ceil(ctx.measureText(c).width) + 24);
+    const totalW = widths.reduce((a, b) => a + b, 0) + (chips.length - 1) * 8;
+    let chipX = (W - totalW) / 2;
+    chips.forEach((c, i) => {
+      ctx.fillStyle = 'rgba(8,6,18,0.92)';
+      ctx.beginPath(); ctx.roundRect(chipX, 188, widths[i], 24, 12); ctx.fill();
+      ctx.strokeStyle = PALETTE.amber; ctx.lineWidth = 1.5; ctx.stroke();
+      labelText(ctx, c, chipX + widths[i] / 2, 205, 16, PALETTE.cream, 'center');
+      chipX += widths[i] + 8;
+    });
+  }
+
+  // warning pill (y188–212) — only when no boss owns the banner row
+  const warn = bossLive ? null
     : chili && chili.m <= 12 ? '⚠ CHILI DEMON INBOUND'
     : alive.length >= 7 ? '⚠ THE MARKET IS SWARMING' : null;
   if (warn) {
@@ -123,17 +149,17 @@ export function drawDashboard(ctx, view, time) {
     const cx = (W - tw) / 2;
     ctx.fillStyle = PALETTE.vermillion;
     ctx.beginPath();
-    ctx.roundRect(cx, 178, tw, 24, 12);
+    ctx.roundRect(cx, 188, tw, 24, 12);
     ctx.fill();
     ctx.strokeStyle = '#000000';
     ctx.lineWidth = 2;
     ctx.stroke();
-    labelText(ctx, warn, W / 2, 198, 20, PALETTE.cream, 'center');
+    labelText(ctx, warn, W / 2, 208, 20, PALETTE.cream, 'center');
   }
 
   // boss bar: thin segmented strip under the warning pill
   if (boss && boss.alive) {
-    const bx = 232, bw = 560, by = 206;
+    const bx = 232, bw = 560, by = 216;
     panelChrome(ctx, bx, by, bw, 28, PALETTE.vermillion);
     labelText(ctx, `BOSS — ${boss.def.name}`, bx + 12, by + 20, 16, PALETTE.cream, 'left');
     const segX = bx + 252, segW = 176;
@@ -147,25 +173,60 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, `PHASE ${boss.phase + 1}`, bx + bw - 12, by + 20, 16, PALETTE.amber, 'right');
   }
 
-  // SUPPLIES (16,460,992,72) + noodle slots with each noodle's short tag
-  panelChrome(ctx, 16, 460, 992, 72, PALETTE.amber, 'SUPPLIES');
+  // Bà Tám's quote box — the lantern keeper's warning for this boss,
+  // pinned to the left edge under the panels during boss fights
+  if (bossLive && boss.def.tip) {
+    const qx = 16, qy = 248, qw = 264, qh = 86;
+    panelChrome(ctx, qx, qy, qw, qh, PALETTE.jade);
+    ctx.font = '700 13px SlurpVN, sans-serif';
+    ctx.fillStyle = PALETTE.amber;
+    ctx.textAlign = 'left';
+    ctx.fillText('BÀ TÁM · LANTERN KEEPER', qx + 14, qy + 24);
+    ctx.font = '700 14px SlurpVN, sans-serif';
+    ctx.fillStyle = PALETTE.cream;
+    const words = `“${boss.def.tip}”`.split(' ');
+    let line = '', ly = qy + 46;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > qw - 28 && line) { ctx.fillText(line, qx + 14, ly); line = w; ly += 18; }
+      else line = test;
+    }
+    if (line) ctx.fillText(line, qx + 14, ly);
+  }
+
+  // bottom band (16,460,992,72): four labelled boxes — NOODLE RACK,
+  // METERS, COOKBOOK icon strip, THE TIN
+  panelChrome(ctx, 16, 460, 992, 72, PALETTE.amber);
+  ctx.strokeStyle = 'rgba(255,243,224,0.18)';
+  ctx.lineWidth = 1.5;
+  for (const dx of [584, 776, 896]) {
+    ctx.beginPath(); ctx.moveTo(dx, 466); ctx.lineTo(dx, 526); ctx.stroke();
+  }
+  labelText(ctx, 'NOODLE RACK', 28, 480, 13, PALETTE.amber, 'left');
   NOODLE_DEFS.forEach((n, i) => {
-    const x = 28 + i * 150, y = 490;
+    const x = 28 + i * 138, y = 486;
     const active = i === noodleIdx;
     ctx.fillStyle = active ? PALETTE.amber : 'rgba(255,243,224,0.08)';
-    ctx.fillRect(x, y, 140, 36);
+    ctx.fillRect(x, y, 130, 38);
     ctx.strokeStyle = active ? PALETTE.cream : '#000000';
     ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, 140, 36);
-    labelText(ctx, `${i + 1} ${n.name}`, x + 70, y + 17, 16, active ? '#14142B' : PALETTE.cream, 'center');
-    labelText(ctx, n.tag, x + 70, y + 31, 11, active ? '#14142B' : n.glow, 'center');
+    ctx.strokeRect(x, y, 130, 38);
+    labelText(ctx, `${i + 1} ${n.name}`, x + 65, y + 18, 15, active ? '#14142B' : PALETTE.cream, 'center');
+    labelText(ctx, n.tag, x + 65, y + 32, 11, active ? '#14142B' : n.glow, 'center');
   });
-  labelText(ctx, 'BROTH', 656, 504, 16, PALETTE.cream, 'left');
-  barMeter(ctx, 720, 492, 180, 12, broth.value / 100, PALETTE.broth);
-  labelText(ctx, 'FEVER', 656, 524, 16, PALETTE.cream, 'left');
-  barMeter(ctx, 720, 512, 180, 12, scoring.feverFrac, PALETTE.feverRed);
-  labelText(ctx, `TIPS ${formatScore(state.tips)}`, 992, 504, 16, PALETTE.amber, 'right');
-  labelText(ctx, `RECIPES ${state.ownedRecipes.length}/18`, 992, 524, 16, PALETTE.cream, 'right');
+  labelText(ctx, 'METERS', 592, 480, 13, PALETTE.amber, 'left');
+  labelText(ctx, 'BROTH', 592, 502, 13, PALETTE.cream, 'left');
+  barMeter(ctx, 648, 492, 120, 10, broth.value / 100, PALETTE.broth);
+  labelText(ctx, 'FEVER', 592, 522, 13, PALETTE.cream, 'left');
+  barMeter(ctx, 648, 512, 120, 10, scoring.feverFrac, PALETTE.feverRed);
+  labelText(ctx, 'COOKBOOK', 784, 480, 13, PALETTE.amber, 'left');
+  state.ownedRecipes.slice(0, 6).forEach((id, i) => {
+    drawIcon(ctx, recipeById(id).icon, 794 + i * 17, 498, 7);
+  });
+  labelText(ctx, `${state.ownedRecipes.length}/18`, 784, 524, 14, PALETTE.cream, 'left');
+  labelText(ctx, 'THE TIN', 952, 480, 13, PALETTE.amber, 'center');
+  outlinedText(ctx, formatScore(state.tips), 952, 508, 24, PALETTE.amber, 'center');
+  labelText(ctx, 'TIPS IN THE TIN', 952, 524, 10, PALETTE.cream, 'center');
 
   // controls bar (0,552,1024,80)
   ctx.fillStyle = 'rgba(8,6,18,0.95)';
@@ -187,4 +248,5 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, v, x + 54, 604, 15, PALETTE.jade, 'center');
   });
   labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2, 626, 14, 'rgba(255,243,224,0.7)', 'center');
+  labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');
 }

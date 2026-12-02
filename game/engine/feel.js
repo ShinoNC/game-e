@@ -16,6 +16,19 @@ export class Feel {
     this.callouts = [];
   }
 
+  // wipe every transient effect — called when a run or night starts so
+  // no callout, floater or shake from the last fight leaks into the next
+  clear() {
+    this.floaters = [];
+    this.callouts = [];
+    this.shake = 0;
+    this.shakeX = 0;
+    this.shakeY = 0;
+    this.flashT = 0;
+    this.hitStopT = 0;
+    this.slowT = 0;
+  }
+
   hitStop(seconds) { this.hitStopT = Math.max(this.hitStopT, seconds); }
   addShake(amount) { this.shake = Math.min(22, this.shake + amount); }
   flash(color, seconds = 0.12) { this.flashColor = color; this.flashT = seconds; }

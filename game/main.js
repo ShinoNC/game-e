@@ -73,6 +73,7 @@ const SEED = parseInt(params.get('seed') || '20261202', 10);
 const rng = new Rng(SEED);
 const input = new Input(canvas);
 const state = new GameState();
+state.seed = SEED; // shown in the control bars (SEED 20261202)
 setDashboardArena(state.dashboard);
 const player = new Player();
 const scoring = new Scoring();
@@ -109,7 +110,7 @@ function startNight(n) {
   state.nightTime = 0;
   state.runActive = true;
   player.hp = 100;
-  state.snapshotNightStart();
+  state.servedThisNight = 0;
   const nd = nightDef(n);
   spawnQueue = [];
   for (const [type, count] of nd.roster) for (let i = 0; i < count; i++) spawnQueue.push(type);
@@ -119,6 +120,13 @@ function startNight(n) {
     [spawnQueue[i], spawnQueue[j]] = [spawnQueue[j], spawnQueue[i]];
   }
   waveTotal = spawnQueue.length;
+  // the night only clears once this many spirits are served (KO'd) —
+  // spirits that touch the chef or flee at dawn never count
+  state.serveTarget = Math.ceil(waveTotal * 0.6);
+  state.snapshotNightStart();
+  // no banner, floater or chain from the last fight opens this night
+  feel.clear();
+  scoring.reset();
   waveSpawned = 0;
   spawnT = 0.8;
   pressBufferT = 0;
@@ -140,10 +148,34 @@ function startBoss() {
   announce(`Boss: ${bossDef(nd.boss).name}`);
 }
 
+// A night ends when every spirit is gone — but it only CLEARS when the
+// serve target was met. Otherwise the night is failed and retried from
+// its exact start snapshot: no free pass to the next night.
+function endNight() {
+  if (state.servedThisNight >= state.serveTarget) nightCleared();
+  else nightFailed();
+}
+
+function nightFailed() {
+  const n = state.night;
+  const target = state.serveTarget;
+  feel.callout('NOT ENOUGH SERVED!', `Serve ${target} spirits before dawn — the night starts over`, '#FF5A3C', 56);
+  audio.hurt();
+  state.restoreNightStart();
+  state.runActive = true;
+  scoring.reset();
+  startNight(n);
+  announce(`Night ${n} failed: serve ${target} spirits`);
+}
+
 function nightCleared() {
-  state.nightsSurvived = state.night;
-  // surviving the night relights one lantern (up to the base three)
-  state.lives = Math.min(3, state.lives + 1);
+  // bank this night's score for the SCORE BY NIGHT chart
+  state.nightScores[state.night - 1] = state.score - (state.nightStart?.score ?? 0);
+  // boss rush jumps straight to night 3 — it never "survives" nights 1–2
+  if (state.mode === 'run') state.nightsSurvived = state.night;
+  // clearing a night relights every lantern and the chef starts the
+  // next night at full health (startNight sets hp back to 100)
+  state.lives = Math.max(state.lives, 3);
   scoring.reset();
   if (state.night >= 7) {
     state.finishRun(true);
@@ -173,18 +205,7 @@ const events = {
   },
   onWhipHit(s) {
     audio.whip();
-    // Counter rule: the spirit's weakTo noodle deals full whip damage;
-    // any other noodle deals one less (min 0 — shown as RESIST).
-    let dmg = noodle.def.whipDamage + state.mods.whipDamage;
-    if (s.def.weakTo && s.def.weakTo !== noodle.def.id) {
-      dmg = Math.max(0, dmg - 1);
-      if (dmg === 0) {
-        const counter = NOODLE_DEFS.find((n) => n.id === s.def.weakTo);
-        feel.floater(s.x, s.y - 34, `RESIST! USE ${counter.name}`, counter.glow, 16);
-        particles.sparks(s.x, s.y, 5, rng, counter.glow);
-      }
-    }
-    if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
+    applyWhipDamage(s);
     if (noodle.def.special === 'lightning') chainLightning(s, 1);
     const kb = noodle.def.knockback * state.mods.knockback;
     const d = dist(player.x, player.y, s.x, s.y) || 1;
@@ -194,13 +215,18 @@ const events = {
   },
   onKO(s, source) {
     state.spiritsSlurped += 1;
+    state.servedThisNight += 1;
     state.lifeSlurped += 1;
     state.koCount += 1;
     const gained = scoring.onKO(s.def.score, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
     const tipGain = Math.round(gained / 4);
     state.tips += tipGain;
+    state.runTips += tipGain;
     state.lifeTips += tipGain;
+    if (scoring.chain === 25) state.frenzies += 1; // MIDNIGHT FRENZY just lit
+    if (!state.slurpedTypes.includes(s.type)) state.slurpedTypes.push(s.type);
+    feel.floater(s.x, s.y - 42, `SERVED +${tipGain} TIPS`, '#FFD166', 16);
     state.bestChain = Math.max(state.bestChain, scoring.bestChain);
     state.lifeBestChain = Math.max(state.lifeBestChain, scoring.bestChain);
     broth.gain(7);
@@ -228,7 +254,9 @@ const events = {
   },
   onWallBounce(s) {
     particles.sparks(s.x, s.y, 6, rng);
-    if (s.def.behaviour === 'armored') damageSpirit(s, 2, 'wall');
+    // a slung spirit smacking a wall always takes the hit — armored
+    // brutes crack for 2, everything else for 1 (HOW TO PLAY's pinball)
+    damageSpirit(s, s.def.behaviour === 'armored' ? 2 : 1, 'wall');
   },
   onSplashHit(s, dmg) {
     damageSpirit(s, dmg, 'splash');
@@ -294,13 +322,29 @@ const events = {
     audio.fanfare();
     boss = null;
     gravityFlip = false;
-    if (spawnQueue.length === 0 && spirits.every((s) => s.hp <= 0)) nightCleared();
+    if (spawnQueue.length === 0 && spirits.every((s) => s.hp <= 0)) endNight();
   },
 };
 
 function damageSpirit(s, amount, source, noodleId) {
   if (s.hp <= 0) return;
   s.damage(amount, events, source, noodleId);
+}
+
+// Counter rule, shared by every whip strike — the held spirit being
+// slammed around AND the free spirits it sweeps through: the spirit's
+// weakTo noodle deals full whip damage; any other noodle deals one
+// less (min 0) and the RESIST is always shown, so the player learns
+// to switch noodles instead of wondering why nothing died.
+function applyWhipDamage(s) {
+  let dmg = noodle.def.whipDamage + state.mods.whipDamage;
+  if (s.def.weakTo && s.def.weakTo !== noodle.def.id) {
+    dmg = Math.max(0, dmg - 1);
+    const counter = NOODLE_DEFS.find((n) => n.id === s.def.weakTo);
+    feel.floater(s.x, s.y - 34, `RESIST! USE ${counter.name}`, counter.glow, 17);
+    particles.sparks(s.x, s.y, 5, rng, counter.glow);
+  }
+  if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
 }
 
 // CELLOPHANE's signature: an arc that jumps from the struck spirit to up
@@ -351,7 +395,13 @@ function updatePlaying(dt, demo = false) {
       if (noodle.throwAt(player.handX, player.handY, input.mouseX, input.mouseY, mods)) audio.throwNoodle();
       pressBufferT = 0;
     } else if (noodle.holding && noodle.mode !== 'whipping') {
-      if (noodle.startWhip(player.x, player.y)) audio.whip();
+      if (noodle.startWhip(player.x, player.y)) {
+        audio.whip();
+        state.whips += 1;
+        // the caught spirit takes the whip hit itself — catch, whip,
+        // sling is the serve loop, and every step of it must land
+        for (const s of [...noodle.held]) applyWhipDamage(s);
+      }
       pressBufferT = 0;
     }
   }
@@ -435,6 +485,18 @@ function updatePlaying(dt, demo = false) {
       damageSpirit(s, 1, 'slung-hit');
       particles.sparks(boss.x, boss.y, 12, rng, '#FFD166');
       audio.bossHit();
+    }
+    // sling a spirit through a burning trail and the fire scalds it
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      if (!p.ground || p.kind !== 'fire') continue;
+      if (dist(s.x, s.y, p.x, p.y) < s.radius + p.r) {
+        damageSpirit(s, 2, 'fire');
+        particles.sparks(s.x, s.y, 10, rng, '#FF7A5C');
+        feel.floater(s.x, s.y - 30, 'SCALDED!', '#FF7A5C', 16);
+        projectiles.splice(i, 1);
+        break;
+      }
     }
   }
   // whip can strike the boss
@@ -524,7 +586,7 @@ function updatePlaying(dt, demo = false) {
       startBoss();
     } else if (!nd.boss || state.bossDone) {
       state.bossDone = false;
-      nightCleared();
+      endNight();
     }
   }
 }
@@ -538,7 +600,7 @@ function hurtPlayer(reason) {
     return;
   }
   if (state.mods.slowmo) feel.slowMo(0.35, 1);
-  player.hp -= 34;
+  player.hp -= 22;
   if (player.hp <= 0) {
     state.lives -= 1;
     player.hp = 100;
@@ -602,12 +664,14 @@ function startRun() {
 function startBossRush() {
   audio.ensure();
   state.resetRun();
+  state.mode = 'bossrush';
   scoring.reset();
   stains.clear();
   noodleIdx = 0;
   startNight(3);
   spawnQueue = [];
   waveTotal = 0;
+  state.serveTarget = 0; // the boss is the whole night — no serve quota
   state.bossDone = true;
   startBoss();
 }
@@ -699,6 +763,8 @@ function stageShot(name) {
     state.tips = 2340;
     state.ownedRecipes = ['spring-onion', 'five-spice', 'star-anise', 'ginger-snap', 'soy-glaze', 'rice-wine'];
     state.spiritsSlurped = 31;
+    state.servedThisNight = 31;
+    state.serveTarget = 30;
     state.bestChain = 10;
     state.nightsSurvived = 4;
   };
@@ -733,22 +799,29 @@ function stageShot(name) {
     slung.vx = 520; slung.vy = -120; slung.slungT = 0.8; slung.spin = 14;
     slung.bornT = 2;
     spirits.push(slung);
+    const slung2 = new Spirit('wisp', 640, 210, rng, 1.1);
+    slung2.state = 'slung';
+    slung2.vx = 460; slung2.vy = 90; slung2.slungT = 0.8; slung2.spin = 14;
+    slung2.bornT = 2;
+    spirits.push(slung2);
     feel.floater(720, 218, '+2,400', '#FFC24A', 28);
     const chili = new Spirit('chili', 950, 320, rng, 1.1);
     chili.radius = 50; // 100px demon at the right edge
     chili.bornT = 2;
     spirits.push(chili);
-    ['bao', 'serpent', 'phantom', 'soda', 'teapot', 'wisp', 'soda'].forEach((t, i) => {
+    const rowSpirits = ['bao', 'serpent', 'phantom', 'soda', 'teapot', 'wisp', 'soda'].map((t, i) => {
       const s = new Spirit(t, 180 + i * 95, 400 + (i % 2) * 30, rng, 1.1);
       s.bornT = 2;
       spirits.push(s);
+      return s;
     });
     const brute = new Spirit('brute', 940, 470, rng, 1.1);
     brute.bornT = 2;
     spirits.push(brute);
-    // night 5 is a boss night: THE STALE FEAST mid-fight, phase 2
+    // night 5 is a boss night: THE STALE FEAST mid-fight, phase 2 —
+    // hp 56/85 keeps hpFrac under the 0.66 phase line (SECOND HEAT)
     boss = new Boss('feast', 800, 390);
-    boss.hp = Math.round(boss.maxHp * 0.5);
+    boss.hp = 56;
     boss.phase = 1;
     broth.value = 62;
     waveSpawned = 16; waveTotal = nightTotalSpirits(5);
@@ -756,6 +829,8 @@ function stageShot(name) {
     for (let i = 0; i < 8; i++) particles.sparks(720 - i * 14, 260 + i * 4, 2, rng, '#FFB35C');
     for (let i = 0; i < 5; i++) updatePlaying(1 / 60, true);
     stageRun();
+    // mid-night-5 score for the gameplay shot (the run ends at 128,450)
+    state.score = 106700;
     scoring.chain = 10;
     scoring.multiplier = 8;
     scoring.lastMilestone = 'SPIRIT PINBALL';
@@ -766,14 +841,26 @@ function stageShot(name) {
     player.dashCd = 0.75; // STAMINA 40% after the freeze steps
     waveTotal = 30; // SERVED 31/30
     state.nightTime = 19;
+    // re-pin the staged crowd after the freeze steps so the dashboard
+    // chips read SPOOKED ×4 (2 held + 2 slung) and PANIC ×2 (two free
+    // spirits inside 130px of the chef at 300,320)
+    rowSpirits.forEach((s, i) => { s.x = 180 + i * 95; s.y = 400 + (i % 2) * 30; });
+    brute.x = 940; brute.y = 470;
+    chili.x = 950; chili.y = 320;
+    boss.hp = 56; boss.phase = 1;
   } else if (name === 'title') {
     state.menuSel = 0; // NEW RUN
-    state.bestScore = 214880;
+    state.bestScore = 96200;
+    // one staged run through all four shots: a run in progress at
+    // night 5 (5 lanterns lit), three finished runs pinned behind it
+    state.runActive = true;
+    state.night = 5;
+    state.nightsSurvived = 4;
     // staged bookkeeping for the title shot only — real play starts empty
     state.recentRuns = [
-      { pct: 71, result: 'GAME OVER', score: 128450, time: '12:41' },
-      { pct: 57, result: 'GAME OVER', score: 86400, time: '09:37' },
-      { pct: 100, result: 'DAWN!', score: 214880, time: '18:52' },
+      { pct: 29, result: 'GAME OVER', score: 41120, time: '05:12', night: 2 },
+      { pct: 100, result: 'DAWN!', score: 96200, time: '18:52', night: 7 },
+      { pct: 57, result: 'GAME OVER', score: 86400, time: '09:37', night: 4 },
     ];
     // seed the attract demo behind the title
     spawnQueue = ['bao', 'serpent', 'wisp', 'mochi', 'serpent', 'bao'];
@@ -788,6 +875,8 @@ function stageShot(name) {
     state.night = 4; // draft after clearing night 4, before night 5
     state.rerollsLeft = 1;
     stageRun();
+    // five recipes cooked — this pick makes six (COOKBOOK 5/18 → 6/18)
+    state.ownedRecipes = state.ownedRecipes.slice(0, 5);
     const wanted = ['chili-oil', 'golden-broth', 'sesame-armor'];
     state.draftChoices = wanted.map((id) => recipeById(id));
     state.go(SCREENS.DRAFT);
@@ -821,8 +910,14 @@ function stageShot(name) {
     state.lives = 0;
     state.bestChain = 24;
     state.spiritsSlurped = 1284;
+    state.runTips = 12340;
+    state.frenzies = 4;
+    state.whips = 418;
+    // SCORE BY NIGHT: four banked nights + night 5's partial = 128,450
+    state.nightScores = [12100, 18400, 24900, 31200];
+    state.slurpedTypes = ['bao', 'serpent', 'wisp', 'mochi', 'teapot', 'chili'];
     state.runTime = 761; // 12:41
-    state.nightTime = 19; // 02:41 AM
+    state.nightTime = 19;
     state.go(SCREENS.GAMEOVER);
   }
 }
@@ -871,8 +966,7 @@ function render() {
     broth.draw(ctx, player.x, player.y);
     particles.draw(ctx);
   }
-  // floaters also serve the draft screen (NOT ENOUGH TIPS, REROLLED)
-  if (showEntities || state.screen === SCREENS.DRAFT) feel.drawFloaters(ctx);
+  if (showEntities) feel.drawFloaters(ctx);
   ctx.restore();
 
   if (scoring.fever) drawFeverVignette(ctx, W, H, time);
@@ -920,6 +1014,9 @@ function render() {
     case SCREENS.GAMEOVER: drawGameOver(ctx, W, H, state, time); break;
     case SCREENS.VICTORY: drawVictory(ctx, W, H, state, time); break;
   }
+  // draft floaters (NOT ENOUGH TIPS, REROLLED!) draw over the cards and
+  // the COOKBOOK row — never buried under them
+  if (state.screen === SCREENS.DRAFT) feel.drawFloaters(ctx);
 }
 
 // ---------------- main loop ----------------
@@ -974,6 +1071,9 @@ function step(dt) {
       const snap = input.snapshot();
       const book = {
         score: state.score, tips: state.tips, spiritsSlurped: state.spiritsSlurped,
+        servedThisNight: state.servedThisNight, runTips: state.runTips,
+        frenzies: state.frenzies, whips: state.whips,
+        slurpedTypes: [...state.slurpedTypes],
         bestChain: state.bestChain, koCount: state.koCount, broth: broth.value,
         chain: scoring.chain, mult: scoring.multiplier,
         lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
@@ -982,7 +1082,10 @@ function step(dt) {
       updatePlaying(sdt, true);
       input.restore(snap);
       state.score = book.score; state.tips = book.tips;
-      state.spiritsSlurped = book.spiritsSlurped; state.bestChain = book.bestChain;
+      state.spiritsSlurped = book.spiritsSlurped; state.servedThisNight = book.servedThisNight;
+      state.runTips = book.runTips; state.frenzies = book.frenzies; state.whips = book.whips;
+      state.slurpedTypes = book.slurpedTypes;
+      state.bestChain = book.bestChain;
       state.koCount = book.koCount; broth.value = book.broth;
       scoring.chain = book.chain; scoring.multiplier = book.mult;
       state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
@@ -1026,10 +1129,17 @@ function step(dt) {
     case SCREENS.DRAFT: {
       input.takeRightPressed(); // right-clicks never leak into the next night
       if (input.takeKey('x') && state.rerollsLeft > 0) {
+        // a reroll costs 150 tips from the tin — no free re-deals
+        if (state.tips < 150) {
+          feel.floater(W / 2, 440, 'REROLL NEEDS 150 TIPS', '#FF5A3C', 24);
+          audio.hurt();
+          break;
+        }
+        state.tips -= 150;
         state.rerollsLeft -= 1;
         // reroll draws from the rest of the book — three new cards, always
         state.draftChoices = draftThree(rng, state.ownedRecipes, state.draftChoices.map((c) => c.id));
-        feel.floater(W / 2, 440, 'REROLLED!', '#57E6C4', 24);
+        feel.floater(W / 2, 440, 'REROLLED! −150', '#57E6C4', 24);
         audio.fanfare();
         break;
       }
@@ -1037,6 +1147,7 @@ function step(dt) {
       // every card costs more than the purse holds.
       if (input.takeKey('s')) {
         state.tips += 50;
+        state.runTips += 50;
         state.lifeTips += 50;
         audio.fanfare();
         startNight(state.night + 1);
@@ -1049,6 +1160,7 @@ function step(dt) {
         if (p >= 0) pick = p;
         else if (input.mouseY >= 578 && input.mouseY <= 606 && input.mouseX >= W / 2 - 150 && input.mouseX <= W / 2 + 150) {
           state.tips += 50;
+          state.runTips += 50;
           state.lifeTips += 50;
           audio.fanfare();
           startNight(state.night + 1);
@@ -1077,6 +1189,7 @@ function step(dt) {
       // inputs still in flight can never skip the FINAL SCORE.
       if (state.screenT < 1.0) { input.clearLatches(); break; }
       const toTitle = () => {
+        state.lastFinishedEntry = null; // the finished run stays in SAVED RUNS
         state.resetRun();
         scoring.reset();
         stains.clear();
@@ -1090,6 +1203,7 @@ function step(dt) {
       const clicked = input.takeMousePressed();
       input.takeMouseReleased(); input.takeRightPressed();
       if (input.takeKey('enter') || clicked) {
+        state.lastFinishedEntry = null;
         state.resetRun();
         scoring.reset();
         stains.clear();
@@ -1098,13 +1212,24 @@ function step(dt) {
       } else if (state.screen === SCREENS.GAMEOVER && input.takeKey('r')) {
         // Retry the night from its exact start snapshot: score, tips,
         // recipes and lanterns all rewind — no farming a failed night.
-        // The noodle resets to UDON, like any fresh start.
-        state.restoreNightStart();
-        state.runActive = true;
-        scoring.reset();
-        stains.clear();
-        noodleIdx = 0;
-        startNight(state.night);
+        // The run is alive again, so the GAME OVER entry finishRun just
+        // pinned is taken back off the SAVED RUNS panel. The noodle
+        // resets to UDON, like any fresh start.
+        if (state.lastFinishedEntry) {
+          const i = state.recentRuns.indexOf(state.lastFinishedEntry);
+          if (i >= 0) state.recentRuns.splice(i, 1);
+          state.lastFinishedEntry = null;
+        }
+        if (state.mode === 'bossrush' && state.night === 3 && state.bossesBeaten === 0) {
+          startBossRush();
+        } else {
+          state.restoreNightStart();
+          state.runActive = true;
+          scoring.reset();
+          stains.clear();
+          noodleIdx = 0;
+          startNight(state.night);
+        }
       } else if (input.takeKey('escape')) {
         toTitle();
       }
@@ -1136,6 +1261,7 @@ if (SHOT) {
     document.fonts.load('400 32px BebasNeue'),
     document.fonts.load('700 16px Baloo2'),
     document.fonts.load('700 16px SlurpSans'),
+    document.fonts.load('700 14px SlurpVN'),
   ]).then(() => {
     stageShot(SHOT);
     for (let i = 0; i < 8; i++) step(STEP);

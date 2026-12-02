@@ -140,7 +140,9 @@ export class Spirit {
       if (this.y < ARENA.top + this.radius || this.y > ARENA.bottom - this.radius) this.vy *= -1;
     }
     this.x = clamp(this.x, ARENA.left + this.radius, ARENA.right - this.radius);
-    this.y = clamp(this.y, ARENA.top + this.radius, ARENA.bottom - this.radius);
+    // +6 at the bottom: the ghost tail and shadow hang below the centre,
+    // and the whole sprite must stay clear of the SUPPLIES bar
+    this.y = clamp(this.y, ARENA.top + this.radius, ARENA.bottom - this.radius - 6);
   }
 
   damage(amount, events, source, noodleId) {

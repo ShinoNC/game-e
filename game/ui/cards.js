@@ -3,8 +3,9 @@
 
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, panelChrome, formatScore } from '../engine/text.js';
-import { setProgress, recipeById } from '../content/recipes.js';
+import { setProgress, recipeById, setOf } from '../content/recipes.js';
 import { nightDef, NIGHTS } from '../content/nights.js';
+import { bossDef } from '../content/bosses.js';
 
 const RARITY_COLOR = { COMMON: '#B8C4D8', RARE: '#57E6C4', EPIC: '#FFB347' };
 
@@ -12,7 +13,7 @@ export function cardRects() {
   return [32, 360, 688].map((x) => ({ x, y: 96, w: 304, h: 296 }));
 }
 
-function drawIcon(ctx, icon, x, y, r) {
+export function drawIcon(ctx, icon, x, y, r) {
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = PALETTE.amber;
@@ -119,9 +120,9 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   // draft runs after a cleared night: state.night is the night just beaten
   const nextNight = Math.min(NIGHTS.length, state.night + 1);
   const bossNight = NIGHTS.find((n) => n.boss && n.n >= nextNight);
-  const bossNote = bossNight ? ` · BOSS IN ${bossNight.n - state.night}` : '';
-  const rerollNote = state.rerollsLeft > 0 ? ' · [X] REROLL' : '';
-  labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} CLEARED — NEXT: NIGHT ${nextNight} · ${nightDef(nextNight).name}${bossNote} · TIPS ${formatScore(state.tips)}${rerollNote}`, W / 2, 86, 17, PALETTE.cream, 'center');
+  const bossNote = bossNight ? ` · BOSS: ${bossDef(bossNight.boss).name}` : '';
+  const rerollNote = state.rerollsLeft > 0 ? ' · REROLL [X] 150' : '';
+  labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} CLEARED · NEXT: NIGHT ${nextNight} · ${nightDef(nextNight).name}${bossNote} · TIPS IN THE TIN ${formatScore(state.tips)}${rerollNote}`, W / 2, 86, 16, PALETTE.cream, 'center');
   const rects = cardRects();
   choices.forEach((r, i) => {
     const rect = rects[i];
@@ -141,10 +142,23 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     }
     labelText(ctx, r.rarity, rect.x + 18, y + 34, 18, accent, 'left');
     labelText(ctx, `${formatScore(r.cost)} TIPS`, rect.x + rect.w - 18, y + 34, 18, affordable ? PALETTE.amber : PALETTE.vermillion, 'right');
-    drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 96, 28);
-    outlinedText(ctx, r.name, rect.x + rect.w / 2, y + 156, 30, PALETTE.cream, 'center');
-    wrapText(ctx, r.desc, rect.x + rect.w / 2, y + 188, rect.w - 40, 23, 18, PALETTE.jade);
-    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 66, rect.w - 40, 20, 16, PALETTE.amber);
+    drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 92, 24);
+    // set tag + milestone chip: what this pick does for its set
+    const set = setOf(r.id);
+    if (set) {
+      const have = set.members.filter((m) => state.ownedRecipes.includes(m)).length;
+      const chipText = have + 1 >= set.members.length ? `★ SET BONUS · ${set.tag}`
+        : have + 1 === 2 ? `★ 2PC BONUS · ${set.tag}` : `${set.tag} ${have + 1}/3`;
+      ctx.font = '700 14px Baloo2, sans-serif';
+      const chipW = Math.ceil(ctx.measureText(chipText).width) + 20;
+      ctx.fillStyle = have + 1 >= 2 ? PALETTE.jade : 'rgba(255,243,224,0.14)';
+      ctx.beginPath(); ctx.roundRect(rect.x + rect.w / 2 - chipW / 2, y + 122, chipW, 20, 10); ctx.fill();
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5; ctx.stroke();
+      labelText(ctx, chipText, rect.x + rect.w / 2, y + 137, 14, have + 1 >= 2 ? '#14142B' : PALETTE.cream, 'center');
+    }
+    outlinedText(ctx, r.name, rect.x + rect.w / 2, y + 170, 30, PALETTE.cream, 'center');
+    wrapText(ctx, r.desc, rect.x + rect.w / 2, y + 192, rect.w - 40, 22, 18, PALETTE.jade);
+    wrapText(ctx, `“${r.flavor}”`, rect.x + rect.w / 2, y + rect.h - 60, rect.w - 40, 20, 16, PALETTE.amber);
     // TAKE IT button — locked and labelled when the purse cannot pay
     const by = y + rect.h - 44;
     ctx.fillStyle = affordable ? PALETTE.vermillion : 'rgba(255,243,224,0.14)';
@@ -155,19 +169,22 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     labelText(ctx, affordable ? `[TAKE IT ${i + 1}]` : 'NOT ENOUGH TIPS', rect.x + rect.w / 2, by + 21, 17,
       affordable ? PALETTE.cream : PALETTE.vermillion, 'center');
     if (!affordable) {
-      labelText(ctx, `NEED ${formatScore(r.cost - state.tips)} MORE TIPS`, rect.x + rect.w / 2, y + 130, 17, PALETTE.vermillion, 'center');
+      // sits between the rarity/cost row and the icon — clear of the
+      // recipe name below it
+      labelText(ctx, `NEED ${formatScore(r.cost - state.tips)} MORE TIPS`, rect.x + rect.w / 2, y + 56, 17, PALETTE.vermillion, 'center');
     }
   });
   // COOKBOOK row y412–456
   panelChrome(ctx, 32, 412, 960, 44, PALETTE.jade);
-  labelText(ctx, `COOKBOOK — COOKED ${state.ownedRecipes.length}/18`, 48, 440, 18, PALETTE.jade, 'left');
+  labelText(ctx, `COOKBOOK — COOKED ${state.ownedRecipes.length}/18 · THIS PICK → ${state.ownedRecipes.length + 1}/18`, 48, 440, 18, PALETTE.jade, 'left');
   const ownedNames = state.ownedRecipes.slice(-6).map((id) => recipeById(id).name).join(' · ');
   labelText(ctx, ownedNames || 'nothing cooked yet', 976, 440, 16, PALETTE.cream, 'right');
-  // SET BONUS panels y464–548. The members line shrinks to fit its panel
+  // SET BONUS panels y464–564: both milestones (2-piece, 3-piece) with
+  // progress marks. The members line shrinks to fit its panel
   // (measured, never overflowing) whatever the font metrics are.
   setProgress(state.ownedRecipes).forEach((s, i) => {
     const x = 32 + i * 328;
-    panelChrome(ctx, x, 464, 304, 84, s.complete ? PALETTE.jade : PALETTE.amber, s.name);
+    panelChrome(ctx, x, 464, 304, 100, s.complete ? PALETTE.jade : PALETTE.amber, s.name);
     const members = s.members.map((m) => recipeById(m).name).join(' + ');
     let mSize = 13;
     ctx.font = `700 ${mSize}px Baloo2, sans-serif`;
@@ -175,8 +192,9 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
       mSize -= 1;
       ctx.font = `700 ${mSize}px Baloo2, sans-serif`;
     }
-    labelText(ctx, members, x + 16, 516, mSize, PALETTE.cream, 'left');
-    labelText(ctx, `${s.have}/3 — ${s.bonus}${s.complete ? ' ✓ ACTIVE' : ''}`, x + 16, 538, 16, s.complete ? PALETTE.jade : PALETTE.amber, 'left');
+    labelText(ctx, members, x + 16, 512, mSize, PALETTE.cream, 'left');
+    labelText(ctx, `2pc — ${s.bonus2} ${s.twoPiece ? '✓' : `(${s.have}/2)`}`, x + 16, 534, 15, s.twoPiece ? PALETTE.jade : PALETTE.amber, 'left');
+    labelText(ctx, `3pc — ${s.bonus} ${s.complete ? '✓ ACTIVE' : `(${s.have}/3)`}`, x + 16, 554, 15, s.complete ? PALETTE.jade : PALETTE.amber, 'left');
   });
   // SKIP button (y578–606, click zone matches main.js) + footer hint
   ctx.fillStyle = 'rgba(87,230,196,0.16)';
@@ -185,7 +203,8 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   ctx.lineWidth = 2;
   ctx.strokeRect(W / 2 - 150, 578, 300, 28);
   labelText(ctx, '[S] SKIP — TAKE 50 TIPS', W / 2, 598, 16, PALETTE.jade, 'center');
-  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (1 left)' : ''} · tips are earned from every slurp`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
+  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (150 tips)' : ''} · tips are earned from every slurp`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
+  labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 628, 13, 'rgba(255,179,71,0.85)', 'right');
 }
 
 export function draftPickAt(choices, W, H, mx, my) {

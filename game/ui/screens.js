@@ -7,7 +7,7 @@
 
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, formatScore, panelChrome, hardShadow } from '../engine/text.js';
-import { nightDef, NIGHTS } from '../content/nights.js';
+import { nightDef, NIGHTS, nightTotalSpirits } from '../content/nights.js';
 import { RECIPES } from '../content/recipes.js';
 import { bossDef } from '../content/bosses.js';
 import { NOODLE_DEFS, noodleById } from '../content/noodles-def.js';
@@ -280,15 +280,12 @@ export function drawTitle(ctx, W, H, time, state) {
   }
   labelText(ctx, tagline, 48, 272, tagSize, PALETTE.cream, 'left');
   // seven lanterns: lit ones count the nights reached
-  const lit = state.runActive
-    ? state.night
-    : (state.recentRuns[0] ? Math.round((state.recentRuns[0].pct / 100) * 7) : 0);
+  const lit = state.runActive ? state.night
+    : Math.max(state.nightsSurvived, ...state.recentRuns.map((r) => r.night || 0), 0);
   for (let i = 0; i < 7; i++) {
     drawLantern(ctx, 60 + i * 30, 292, 9, i < lit, 1);
   }
-  const runLabel = state.runActive
-    ? `RUN · NIGHT ${state.night}/7`
-    : (state.recentRuns[0] ? `RUN 1 · NIGHT ${lit}/7` : 'SEVEN NIGHTS · ONE DAWN');
+  const runLabel = lit > 0 ? `${lit}/7 NIGHTS REACHED` : 'SEVEN NIGHTS · ONE DAWN';
   labelText(ctx, runLabel, 282, 298, 16, PALETTE.amber, 'left');
   // menu pills x48–352 y320–500
   MENU_ITEMS.forEach((item, i) => {
@@ -349,10 +346,18 @@ export function drawTitle(ctx, W, H, time, state) {
     ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(px + 32, y + 12, 11, 0, Math.PI * 2); ctx.stroke();
     labelText(ctx, String(i + 1), px + 32, y + 18, 16, ink, 'center');
-    labelText(ctx, `RUN ${i + 1}`, px + 52, y + 18, 18, ink, 'left');
     const chip = run.result;
     ctx.font = '700 16px Baloo2, sans-serif';
     const chipW = Math.ceil(ctx.measureText(chip).width) + 18;
+    // the night name shrinks to fit the space left of the result chip
+    const runName = run.night ? `NIGHT ${run.night} · ${nightDef(run.night).name}` : `RUN ${i + 1}`;
+    let nameSize = 16;
+    ctx.font = `700 ${nameSize}px Baloo2, sans-serif`;
+    while (ctx.measureText(runName).width > pw - 20 - chipW - 60 && nameSize > 11) {
+      nameSize -= 1;
+      ctx.font = `700 ${nameSize}px Baloo2, sans-serif`;
+    }
+    labelText(ctx, runName, px + 52, y + 18, nameSize, ink, 'left');
     ctx.fillStyle = chip === 'DAWN!' ? PALETTE.jade : PALETTE.vermillion;
     ctx.beginPath(); ctx.roundRect(px + pw - 20 - chipW, y + 1, chipW, 22, 5); ctx.fill();
     ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.stroke();
@@ -380,7 +385,7 @@ export function drawTitle(ctx, W, H, time, state) {
   });
   // control row
   let cx = 48;
-  const controls = [['↑↓', 'CHOOSE'], ['ENTER', 'START'], ['N', 'NEW RUN'], ['M', 'MAP']];
+  const controls = [['↑↓', 'CHOOSE'], ['ENTER', 'START'], ['N', 'NEW RUN'], ['M', 'MAP'], ['1 2 3', 'SLOT']];
   for (const [key, act] of controls) {
     const kw = drawKeycap(ctx, cx, 602, key, '#0E1130', PALETTE.cream, PALETTE.cream);
     labelText(ctx, act, cx + kw + 8, 617, 16, PALETTE.cream, 'left');
@@ -424,8 +429,8 @@ export function drawHowTo(ctx, W, H) {
   const rows = [
     ['WASD', 'Move the chef around the market'],
     ['CLICK', 'Throw the living noodle — it snags the first ghost it touches'],
-    ['CLICK AGAIN', 'WHIP the caught ghost through the crowd'],
-    ['HOLD + RELEASE', 'SLING the ghost like a pinball — chain KOs for SPIRIT PINBALL'],
+    ['CLICK AGAIN', 'WHIP the caught ghost — it takes the hit, and so does everything it sweeps'],
+    ['HOLD + RELEASE', 'SLING the ghost like a pinball — walls, ghosts and fire all hurt it'],
     ['RIGHT-CLICK', 'REEL a heavy ghost toward you (risky, rewarding)'],
     ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane (see GUIDE)'],
     ['SPACE', 'BROTH SPLASH — golden ring that slows and scalds'],
@@ -441,6 +446,7 @@ export function drawHowTo(ctx, W, H) {
     labelText(ctx, k, 170, y, 18, PALETTE.lanternHot, 'left');
     labelText(ctx, v, 360, y, 17, PALETTE.cream, 'left');
   });
+  labelText(ctx, 'Serve the target number of ghosts each night (see OBJECTIVES) — miss it and the night starts over.', W / 2, 492, 18, PALETTE.amber, 'center');
   labelText(ctx, 'Survive 7 nights. Draft a recipe after each night. Bosses on nights 3, 5 and 7.', W / 2, 520, 19, PALETTE.spirit, 'center');
   labelText(ctx, 'If a ghost touches you, a lantern goes out. Lose all three and the stall closes.', W / 2, 548, 17, PALETTE.cream, 'center');
   outlinedText(ctx, 'ENTER — back to title', W / 2, 604, 20, PALETTE.lanternHot, 'center', 4);
@@ -512,8 +518,9 @@ export function drawNightIntro(ctx, W, H, night, t) {
   outlinedText(ctx, `NIGHT ${nd.n}`, W / 2, 258, 40, PALETTE.lantern, 'center', 5);
   outlinedText(ctx, nd.name, W / 2, 330, 72, PALETTE.cream, 'center', 8);
   labelText(ctx, nd.intro, W / 2, 376, 21, PALETTE.spirit, 'center');
+  labelText(ctx, `SERVE ${Math.ceil(nightTotalSpirits(night) * 0.6)} SPIRITS BEFORE DAWN`, W / 2, 406, 19, PALETTE.amber, 'center');
   if (nd.boss) {
-    outlinedText(ctx, `BOSS: ${bossDef(nd.boss).name}`, W / 2, 430, 26, PALETTE.vermillion, 'center', 4);
+    outlinedText(ctx, `BOSS: ${bossDef(nd.boss).name}`, W / 2, 440, 26, PALETTE.vermillion, 'center', 4);
   }
   ctx.globalAlpha = 1;
 }
@@ -530,31 +537,56 @@ export function drawBossIntro(ctx, W, H, bossId, t) {
   labelText(ctx, def.phases.map((p) => p.name).join('  →  '), W / 2, 404, 18, PALETTE.spirit, 'center');
 }
 
+function drawStamp(ctx, x, y, text, color, angle, size = 22) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.font = `700 ${size}px Baloo2, sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + 28, h = size + 16;
+  ctx.fillStyle = 'rgba(8,6,18,0.55)';
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 6); ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 0, size * 0.36);
+  ctx.restore();
+}
+
+function gradeFor(score) {
+  if (score >= 200000) return 'S';
+  if (score >= 160000) return 'A';
+  if (score >= 100000) return 'B';
+  if (score >= 50000) return 'C';
+  return 'D';
+}
+
 export function drawGameOver(ctx, W, H, state, time) {
   ctx.fillStyle = 'rgba(2,4,16,0.85)';
   ctx.fillRect(0, 0, W, H);
-  outlinedText(ctx, 'THE STALL CLOSES', W / 2, 100, 72, PALETTE.vermillion, 'center');
-  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${nightDef(state.night).name}`, W / 2, 136, 20, PALETTE.cream, 'center');
-  labelText(ctx, 'FINAL SCORE', W / 2, 176, 22, PALETTE.amber, 'center');
-  outlinedText(ctx, formatScore(state.score), W / 2, 262, 88, PALETTE.amber, 'center');
+  outlinedText(ctx, 'THE STALL CLOSES', W / 2, 88, 64, PALETTE.vermillion, 'center');
+  labelText(ctx, `GAME OVER · NIGHT ${state.night} · ${nightDef(state.night).name}`, W / 2, 120, 20, PALETTE.cream, 'center');
+  labelText(ctx, 'FINAL SCORE', W / 2, 156, 22, PALETTE.amber, 'center');
+  outlinedText(ctx, formatScore(state.score), W / 2, 232, 80, PALETTE.amber, 'center');
   if (state.score >= state.bestScore && state.score > 0) {
-    ctx.fillStyle = PALETTE.vermillion;
-    ctx.fillRect(W / 2 - 92, 288, 184, 30);
-    ctx.strokeStyle = PALETTE.cream;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(W / 2 - 92, 288, 184, 30);
-    labelText(ctx, '★ NEW RECORD!', W / 2, 310, 19, PALETTE.cream, 'center');
+    drawStamp(ctx, W / 2 - 300, 205, '★ NEW RECORD!', PALETTE.vermillion, -0.14);
   }
-  // NIGHTS SURVIVED strip — the 7-night map folded into the game-over screen
+  drawStamp(ctx, W / 2 + 300, 205, `GRADE ${gradeFor(state.score)}`, PALETTE.amber, 0.12);
+  // NIGHTS SURVIVED strip — the 7-night map folded into the game-over
+  // screen. Cleared cells count nights actually cleared this run; a
+  // boss-rush run jumps to night 3, so it marks nothing cleared.
   const total = NIGHTS.length;
-  const pct = Math.round(((state.night - 1) / total) * 100 + 14);
-  const px = W / 2 - 380, py = 336, pw = 760, ph = 78;
-  panelChrome(ctx, px, py, pw, ph, PALETTE.amber, 'NIGHTS SURVIVED');
+  const rush = state.mode === 'bossrush';
+  const survived = rush ? 0 : state.nightsSurvived;
+  const pct = Math.round((survived / total) * 100) + (state.night > survived ? 7 : 0);
+  const px = W / 2 - 380, py = 252, pw = 760, ph = 78;
+  panelChrome(ctx, px, py, pw, ph, PALETTE.amber, rush ? 'BOSS RUSH' : 'NIGHTS SURVIVED');
   const cellW = 72, gap = 8, cellsW = total * cellW + (total - 1) * gap;
   const cx0 = px + (pw - cellsW - 150) / 2;
   for (let i = 0; i < total; i++) {
     const cx = cx0 + i * (cellW + gap), cy = py + 34;
-    const cleared = i < state.night - 1, failed = i === state.night - 1;
+    const cleared = i < survived, failed = i === state.night - 1 && !cleared;
     ctx.fillStyle = cleared ? 'rgba(87,230,196,0.18)' : failed ? 'rgba(230,57,70,0.25)' : 'rgba(255,243,224,0.06)';
     ctx.fillRect(cx, cy, cellW, 34);
     ctx.strokeStyle = cleared ? PALETTE.jade : failed ? PALETTE.vermillion : 'rgba(255,243,224,0.35)';
@@ -563,25 +595,83 @@ export function drawGameOver(ctx, W, H, state, time) {
     labelText(ctx, `${cleared ? '✓' : failed ? '✕' : '░'} N${i + 1}`, cx + cellW / 2, cy + 23, 17,
       cleared ? PALETTE.jade : failed ? PALETTE.vermillion : PALETTE.cream, 'center');
   }
-  outlinedText(ctx, `${state.night}/${total} · ${pct}%`, px + pw - 75, py + 60, 24, PALETTE.amber, 'center');
+  outlinedText(ctx, rush ? `N${state.night}` : `${survived}/${total} · ${pct}%`, px + pw - 75, py + 60, 24, PALETTE.amber, 'center');
   const mm = String(Math.floor(state.runTime / 60)).padStart(2, '0');
   const ss = String(Math.floor(state.runTime % 60)).padStart(2, '0');
   const stats = [
+    ['NIGHTS', `${state.night}/${total}`],
     ['BEST CHAIN', String(state.bestChain)],
     ['SLURPED', formatScore(state.spiritsSlurped)],
     ['RECIPES', `${state.ownedRecipes.length}/${RECIPES.length}`],
+    ['TIPS EARNED', formatScore(state.runTips)],
+    ['FRENZIES', String(state.frenzies)],
+    ['WHIPS', formatScore(state.whips)],
     ['TIME', `${mm}:${ss}`],
   ];
   stats.forEach(([k, v], i) => {
-    const x = W / 2 - 380 + i * 194, y = 430;
-    panelChrome(ctx, x, y, 182, 72, PALETTE.amber);
-    labelText(ctx, k, x + 91, y + 26, 15, PALETTE.amber, 'center');
-    outlinedText(ctx, v, x + 91, y + 60, 30, PALETTE.cream, 'center');
+    const x = W / 2 - 380 + (i % 4) * 194, y = 344 + Math.floor(i / 4) * 72;
+    panelChrome(ctx, x, y, 182, 64, PALETTE.amber);
+    labelText(ctx, k, x + 91, y + 24, 14, PALETTE.amber, 'center');
+    outlinedText(ctx, v, x + 91, y + 54, 28, PALETTE.cream, 'center');
   });
-  if (Math.floor(time * 1.6) % 2 === 0) {
-    outlinedText(ctx, 'PRESS ENTER TO RESTART', W / 2, 552, 24, PALETTE.jade, 'center');
+  // SCORE BY NIGHT chart: banked nights + the final partial night in red
+  const banked = state.nightScores || [];
+  const partial = Math.max(0, state.score - banked.reduce((a, b) => a + b, 0));
+  const bars = partial > 0 ? [...banked, partial] : [...banked];
+  panelChrome(ctx, 132, 492, 400, 84, PALETTE.amber, 'SCORE BY NIGHT');
+  if (bars.length) {
+    const maxV = Math.max(...bars);
+    const slotW = 368 / 7;
+    bars.forEach((v, i) => {
+      const bx = 148 + i * slotW + 6, bw = slotW - 12;
+      const bh = Math.max(4, (v / maxV) * 34);
+      ctx.fillStyle = i === bars.length - 1 ? PALETTE.vermillion : PALETTE.amber;
+      ctx.fillRect(bx, 556 - bh, bw, bh);
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, 556 - bh, bw, bh);
+      labelText(ctx, formatScore(v), bx + bw / 2, 556 - bh - 4, 10, PALETTE.cream, 'center');
+      labelText(ctx, `N${i + 1}`, bx + bw / 2, 570, 11, PALETTE.cream, 'center');
+    });
   }
-  labelText(ctx, '[R] Retry night · [Esc] Title', W / 2, 588, 16, PALETTE.cream, 'center');
+  // SPIRITS SLURPED: the nine types, lit once slurped this run
+  const slurped = state.slurpedTypes || [];
+  panelChrome(ctx, 548, 492, 344, 84, PALETTE.jade, `SPIRITS SLURPED ${slurped.length}/9`);
+  Object.values(SPIRIT_TYPES).forEach((sp, i) => {
+    const cx = 576 + i * 36, cy = 544;
+    const got = slurped.includes(sp.id);
+    ctx.save();
+    if (!got) ctx.globalAlpha = 0.25;
+    ctx.fillStyle = sp.color;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, 11, Math.PI, 0);
+    ctx.lineTo(cx + 11, cy + 6);
+    ctx.lineTo(cx + 5, cy + 2);
+    ctx.lineTo(cx, cy + 7);
+    ctx.lineTo(cx - 5, cy + 2);
+    ctx.lineTo(cx - 11, cy + 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#14142B';
+    ctx.beginPath();
+    ctx.arc(cx - 4, cy - 4, 1.8, 0, Math.PI * 2);
+    ctx.arc(cx + 4, cy - 4, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+  // three keycap buttons
+  const buttons = [['RUN AGAIN', 'ENTER'], ['RETRY NIGHT', 'R'], ['MENU', 'ESC']];
+  buttons.forEach(([label, key], i) => {
+    const x = 181 + i * 226, y = 588;
+    ctx.fillStyle = 'rgba(8,6,18,0.92)';
+    ctx.beginPath(); ctx.roundRect(x, y, 210, 32, 8); ctx.fill();
+    ctx.strokeStyle = PALETTE.amber; ctx.lineWidth = 2; ctx.stroke();
+    labelText(ctx, label, x + 14, y + 21, 16, PALETTE.cream, 'left');
+    ctx.font = '700 16px Baloo2, sans-serif';
+    const kw = Math.ceil(ctx.measureText(key).width) + 16;
+    drawKeycap(ctx, x + 210 - kw - 8, y + 6, key, '#1B1B3A', PALETTE.cream, PALETTE.cream);
+  });
+  labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 634, 12, 'rgba(255,179,71,0.85)', 'right');
 }
 
 export function drawVictory(ctx, W, H, state, time) {

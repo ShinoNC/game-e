@@ -4,6 +4,7 @@
 // heavy spirit in. This is the whole game in one class.
 
 import { clamp, dist } from '../engine/rng.js';
+import { ARENA } from './player.js';
 
 export class NoodleLasso {
   constructor(def) {
@@ -94,6 +95,11 @@ export class NoodleLasso {
 
   update(dt, handX, handY, chefX, chefY, spirits, mods, events) {
     const def = this.def;
+    // a held spirit KO'd by the whip itself drops off the rope at once
+    if (this.held.some((s) => s.hp <= 0)) {
+      this.held = this.held.filter((s) => s.hp > 0);
+      if (!this.held.length && this.mode === 'held') this.mode = 'returning';
+    }
     // --- tip motion by mode
     if (this.mode === 'flying') {
       this.flyT += dt;
@@ -133,8 +139,10 @@ export class NoodleLasso {
       this.whipT -= dt;
       this.whipAngle += this.whipDir * 19 * dt;
       const r = 128;
-      this.tipX = chefX + Math.cos(this.whipAngle) * r;
-      this.tipY = chefY + Math.sin(this.whipAngle) * r;
+      // the orbit stays inside the arena — a whipped spirit must never
+      // sink behind the SUPPLIES bar at the bottom of the screen
+      this.tipX = clamp(chefX + Math.cos(this.whipAngle) * r, ARENA.left + 18, ARENA.right - 18);
+      this.tipY = clamp(chefY + Math.sin(this.whipAngle) * r, ARENA.top + 18, ARENA.bottom - 18);
       for (const s of this.held) {
         s.x = this.tipX; s.y = this.tipY;
         s.vx = Math.cos(this.whipAngle + Math.PI / 2) * this.whipDir * 700;
@@ -156,8 +164,8 @@ export class NoodleLasso {
     // short grip — whip or sling them fast, or switch to RAMEN.
     this.held.forEach((s, i) => {
       if (this.mode !== 'whipping') {
-        s.x = this.tipX - i * 30;
-        s.y = this.tipY + i * 18;
+        s.x = clamp(this.tipX - i * 30, ARENA.left + s.radius, ARENA.right - s.radius);
+        s.y = clamp(this.tipY + i * 18, ARENA.top + s.radius, ARENA.bottom - s.radius);
       }
       s.vx = 0; s.vy = 0;
       s.heldT = (s.heldT || 0) + dt;

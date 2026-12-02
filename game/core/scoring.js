@@ -69,5 +69,9 @@ export class Scoring {
     this.multiplier = 1;
     this.feverT = 0;
     this.announced.clear();
+    // the dashboard drama chip reads lastMilestone — a fresh run or night
+    // must never open with the previous run's SLURP TRIPLE banner
+    this.lastMilestone = null;
+    this.lastMilestoneAt = 0;
   }
 }

@@ -21,7 +21,11 @@ export function drawMap(ctx, W, H, state, time) {
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 3;
   ctx.strokeRect(32, 108, 960, 40);
-  const hunger = state.mapHunger ?? Math.min(100, Math.round((state.night / 7) * 100));
+  // before a run starts the marker sits at zero — hunger only grows
+  // with real run progress (nights cleared + time into this night)
+  const hunger = state.mapHunger ?? (state.runActive
+    ? Math.min(100, Math.round((((state.night - 1) * 180 + state.nightTime) / (7 * 180)) * 100))
+    : 0);
   const mx = 32 + (hunger / 100) * 960;
   ctx.fillStyle = PALETTE.cream;
   ctx.beginPath();
@@ -33,13 +37,13 @@ export function drawMap(ctx, W, H, state, time) {
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 2;
   ctx.stroke();
-  const clock = state.mapClock ?? '23:12';
+  const clock = state.mapClock ?? `${String(Math.floor(state.nightTime / 60)).padStart(2, '0')}:${String(Math.floor(state.nightTime % 60)).padStart(2, '0')}`;
   labelText(ctx, `YOU ARE HERE — ${clock} · HUNGER ${hunger}%`, Math.min(900, Math.max(180, mx)), 168, 17, PALETTE.cream, 'center');
 
   // 7 zone cards y176–288, w132
   NIGHTS.forEach((nd, i) => {
     const x = 32 + i * 138;
-    const cleared = nd.n < state.night || (nd.n === state.night && state.nightsSurvived >= nd.n);
+    const cleared = nd.n <= state.nightsSurvived;
     const current = nd.n === state.night;
     const accent = current ? PALETTE.amber : cleared ? PALETTE.jade : 'rgba(255,243,224,0.4)';
     panelChrome(ctx, x, 176, 132, 112, accent);
@@ -83,8 +87,8 @@ export function drawMap(ctx, W, H, state, time) {
   ctx.stroke();
   NIGHTS.forEach((nd, i) => {
     const x = 72 + i * 136;
-    const done = nd.n < state.night;
-    const cur = nd.n === state.night;
+    const done = nd.n <= state.nightsSurvived;
+    const cur = nd.n === state.night && !done;
     ctx.fillStyle = done ? PALETTE.jade : cur ? PALETTE.amber : '#2A2A55';
     ctx.beginPath();
     ctx.arc(x, 466, cur ? 13 : 10, 0, Math.PI * 2);

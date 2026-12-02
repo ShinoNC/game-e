@@ -11,6 +11,7 @@ export const BOSS_PHASES = {
       { name: 'EMPTY PAN', until: 0, speed: 80, attack: 'devour', summon: 'bao' },
     ],
     desc: 'A wok that eats minions and spits them back burning.',
+    tip: 'That wok eats its own minions — starve it, then strike!',
   },
   feast: {
     id: 'feast', name: 'THE STALE FEAST', night: 5, hp: 85, radius: 64,
@@ -21,6 +22,7 @@ export const BOSS_PHASES = {
       { name: 'SPOILED', until: 0, speed: 72, attack: 'aura', summon: 'chili' },
     ],
     desc: 'A rotting banquet. Its aura slows; its leftovers walk.',
+    tip: 'The Stale Feast gorges at the third bell — whip fast, chef!',
   },
   order: {
     id: 'order', name: 'THE LAST ORDER', night: 7, hp: 120, radius: 70,
@@ -31,6 +33,7 @@ export const BOSS_PHASES = {
       { name: 'NO DESSERT', until: 0, speed: 88, attack: 'gravity', summon: 'brute' },
     ],
     desc: 'The dark kitchen god. In its last phase, gravity flips.',
+    tip: 'Gravity flips at the last course — hold onto your hat, chef!',
   },
 };
 

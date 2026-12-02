@@ -69,7 +69,7 @@ export class Player {
 
   hurt(feel) {
     this.hurtT = 0.45;
-    this.iframes = 1.2;
+    this.iframes = 1.5;
     feel.flash('#E63946', 0.18);
     feel.addShake(9);
   }

@@ -36,6 +36,8 @@ export class GameState {
     this.lifeTips = 0;
     this.menuSel = 0; // NEW RUN
     this.runActive = false;
+    this.mode = 'run'; // 'run' (7 nights) | 'bossrush' (straight to the night-3 boss)
+    this.lastFinishedEntry = null; // recentRuns entry added by the latest finishRun
     this.info = null;
     this.dashboard = true;
     this.nightStart = null; // snapshot for [R] retry-night
@@ -44,6 +46,8 @@ export class GameState {
 
   resetRun() {
     this.runActive = false;
+    this.mode = 'run';
+    this.lastFinishedEntry = null;
     this.night = 1;
     this.score = 0;
     this.tips = 0;
@@ -53,6 +57,13 @@ export class GameState {
     this.lives = 3;
     this.bestChain = 0;
     this.spiritsSlurped = 0;
+    this.servedThisNight = 0; // KOs this night — the night only clears at serveTarget
+    this.serveTarget = 0;
+    this.runTips = 0; // tips earned this run (game-over TIPS EARNED)
+    this.frenzies = 0; // MIDNIGHT FRENZY activations this run
+    this.whips = 0; // whip swings this run
+    this.nightScores = []; // score banked per cleared night (SCORE BY NIGHT chart)
+    this.slurpedTypes = []; // spirit type ids KO'd this run (SPIRITS SLURPED row)
     this.nightsSurvived = 0;
     this.ownedRecipes = [];
     this.setsDone = [];
@@ -82,6 +93,14 @@ export class GameState {
       bossesBeaten: this.bossesBeaten,
       bestChain: this.bestChain,
       spiritsSlurped: this.spiritsSlurped,
+      servedThisNight: this.servedThisNight,
+      serveTarget: this.serveTarget,
+      runTips: this.runTips,
+      frenzies: this.frenzies,
+      whips: this.whips,
+      nightScores: [...this.nightScores],
+      slurpedTypes: [...this.slurpedTypes],
+      mode: this.mode,
       nightsSurvived: this.nightsSurvived,
       koCount: this.koCount,
       ownedRecipes: [...this.ownedRecipes],
@@ -105,6 +124,14 @@ export class GameState {
     this.bossesBeaten = s.bossesBeaten;
     this.bestChain = s.bestChain;
     this.spiritsSlurped = s.spiritsSlurped;
+    this.servedThisNight = s.servedThisNight ?? 0;
+    this.serveTarget = s.serveTarget ?? 0;
+    this.runTips = s.runTips ?? 0;
+    this.frenzies = s.frenzies ?? 0;
+    this.whips = s.whips ?? 0;
+    this.nightScores = [...(s.nightScores ?? [])];
+    this.slurpedTypes = [...(s.slurpedTypes ?? [])];
+    this.mode = s.mode ?? this.mode;
     this.nightsSurvived = s.nightsSurvived;
     this.koCount = s.koCount;
     this.ownedRecipes = [...s.ownedRecipes];
@@ -133,10 +160,15 @@ export class GameState {
       }
     };
     applyMod(recipe.mod);
-    // set bonuses land the moment a set completes
+    // set bonuses land at each milestone: 2 pieces, then the full set
     for (const set of RECIPE_SETS) {
-      if (set.members.every((id) => this.ownedRecipes.includes(id)) && !this.setsDone?.includes(set.id)) {
-        (this.setsDone ??= []).push(set.id);
+      const have = set.members.filter((id) => this.ownedRecipes.includes(id)).length;
+      if (have >= 2 && !this.setsDone?.includes(`${set.id}2`)) {
+        (this.setsDone ??= []).push(`${set.id}2`);
+        applyMod(set.mod2);
+      }
+      if (have >= set.members.length && !this.setsDone?.includes(`${set.id}3`)) {
+        (this.setsDone ??= []).push(`${set.id}3`);
         applyMod(set.mod);
       }
     }
@@ -148,11 +180,20 @@ export class GameState {
   }
 
   finishRun(won) {
-    const pct = won ? 100 : Math.round(((this.night - 1) / 7) * 100 + 14);
+    if (!this.runActive) return; // one entry per run, never two
+    // Progress counts nights actually cleared (boss rush clears none of
+    // nights 1–2 by jumping to the night-3 boss).
+    const pct = won ? 100
+      : this.mode === 'bossrush' ? Math.round((this.bossesBeaten / 3) * 100)
+      : Math.min(99, Math.round((this.nightsSurvived / 7) * 100) + (this.night > this.nightsSurvived ? 7 : 0));
     const mm = String(Math.floor(this.runTime / 60)).padStart(2, '0');
     const ss = String(Math.floor(this.runTime % 60)).padStart(2, '0');
-    this.recentRuns.unshift({ pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score, time: `${mm}:${ss}` });
+    const entry = { pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score, time: `${mm}:${ss}`, night: this.night };
+    this.recentRuns.unshift(entry);
     this.recentRuns = this.recentRuns.slice(0, 3);
+    // [R] retry-night resurrects this run — main.js removes this entry
+    // again so a live run is never listed as GAME OVER.
+    this.lastFinishedEntry = entry;
     if (this.score > this.bestScore) this.bestScore = this.score;
     this.runActive = false;
   }

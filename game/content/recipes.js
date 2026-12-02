@@ -23,18 +23,23 @@ export const RECIPES = [
   { id: 'white-pepper', name: 'WHITE PEPPER', icon: 'pepper', rarity: 'COMMON', cost: 175, desc: 'Reel pulls spirits twice as hard.', flavor: 'A sneeze with direction.', mod: { reel: 2 } },
 ];
 
+// Each set pays twice: a small 2-piece bonus on the way, the full
+// 3-piece bonus at completion. The draft screen shows both milestones.
 export const RECIPE_SETS = [
-  { id: 'heat', name: 'HEAT SET', members: ['chili-oil', 'ginger-snap', 'szechuan-buzz'], bonus: '+1 whip damage', mod: { whipDamage: 1 } },
-  { id: 'broth', name: 'BROTH SET', members: ['golden-broth', 'bamboo-steamer', 'soy-glaze'], bonus: '+1 splash damage', mod: { splashDamage: 1 } },
-  { id: 'fortune', name: 'FORTUNE SET', members: ['star-anise', 'rock-sugar', 'tangerine-peel'], bonus: '+25% score', mod: { scoreMult: 1.25 } },
+  { id: 'heat', name: 'HEAT SET', tag: 'HEAT', members: ['chili-oil', 'ginger-snap', 'szechuan-buzz'], bonus2: '+25% knockback', mod2: { knockback: 1.25 }, bonus: '+1 whip damage', mod: { whipDamage: 1 } },
+  { id: 'broth', name: 'BROTH SET', tag: 'BROTH', members: ['golden-broth', 'bamboo-steamer', 'soy-glaze'], bonus2: '+25% broth meter', mod2: { brothMax: 1.25 }, bonus: '+1 splash damage', mod: { splashDamage: 1 } },
+  { id: 'fortune', name: 'FORTUNE SET', tag: 'FORTUNE', members: ['star-anise', 'rock-sugar', 'tangerine-peel'], bonus2: '+10% score', mod2: { scoreMult: 1.1 }, bonus: '+25% score', mod: { scoreMult: 1.25 } },
 ];
 
 export function setProgress(owned) {
-  return RECIPE_SETS.map((s) => ({
-    ...s,
-    have: s.members.filter((m) => owned.includes(m)).length,
-    complete: s.members.every((m) => owned.includes(m)),
-  }));
+  return RECIPE_SETS.map((s) => {
+    const have = s.members.filter((m) => owned.includes(m)).length;
+    return { ...s, have, twoPiece: have >= 2, complete: have >= s.members.length };
+  });
+}
+
+export function setOf(recipeId) {
+  return RECIPE_SETS.find((s) => s.members.includes(recipeId)) || null;
 }
 
 export function recipeById(id) {
