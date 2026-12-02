@@ -162,6 +162,7 @@ function startNight(n) {
   state.nightWhipBonus = 0; // SHARP NOODLE purchases last one night only
   state.servedThisNight = 0;
   state.hitThisNight = false;
+  state.reviveUsed = false;
   const nd = nightDef(n);
   spawnQueue = [];
   for (const [type, count] of nd.roster) for (let i = 0; i < count; i++) spawnQueue.push(type);
@@ -218,7 +219,7 @@ function nightFailed() {
   // chef who serves nobody loses the run for real instead of looping
   // the same night forever.
   state.lives = Math.max(0, state.lives - 1);
-  if (state.lives <= 0) {
+  if (state.lives <= 0 && !tryRevive()) {
     state.finishRun(false);
     input.clearLatches();
     state.go(SCREENS.GAMEOVER);
@@ -903,6 +904,19 @@ function updatePlaying(dt, demo = false) {
   }
 }
 
+// REVIVE: 800 tips buys the run back from the brink — once per night,
+// automatically, the moment the last lantern would go out.
+function tryRevive() {
+  if (state.reviveUsed || state.tips < 800) return false;
+  state.tips -= 800;
+  state.reviveUsed = true;
+  state.lives = 1;
+  player.hp = 100;
+  feel.callout('REVIVED! −800 TIPS', 'the stall refuses to close', '#57E6C4', 50);
+  audio.fanfare();
+  return true;
+}
+
 function hurtPlayer(reason) {
   if (state.armorReady) {
     state.armorReady = false;
@@ -925,7 +939,7 @@ function hurtPlayer(reason) {
   pressBufferT = 0;
   noodle.release();
   announce(`Hurt: ${reason}. Lanterns left: ${state.lives}`);
-  if (state.lives <= 0) {
+  if (state.lives <= 0 && !tryRevive()) {
     state.finishRun(false);
     // drop every latched click/key from the fight so the FINAL SCORE
     // panel always gets its moment before any restart input
@@ -1747,17 +1761,17 @@ function step(dt) {
     case SCREENS.DRAFT: {
       input.takeRightPressed(); // right-clicks never leak into the next night
       if (input.takeKey('x') && state.rerollsLeft > 0) {
-        // a reroll costs 150 tips from the tin — no free re-deals
-        if (state.tips < 150) {
-          feel.floater(W / 2, 440, 'REROLL NEEDS 150 TIPS', '#FF5A3C', 24);
+        // a reroll costs 200 tips from the tin — no free re-deals
+        if (state.tips < 200) {
+          feel.floater(W / 2, 440, 'REROLL NEEDS 200 TIPS', '#FF5A3C', 24);
           audio.hurt();
           break;
         }
-        state.tips -= 150;
+        state.tips -= 200;
         state.rerollsLeft -= 1;
         // reroll draws from the rest of the book — three new cards, always
         state.draftChoices = draftThree(rng, state.ownedRecipes, state.draftChoices.map((c) => c.id));
-        feel.floater(W / 2, 440, 'REROLLED! −150', '#57E6C4', 24);
+        feel.floater(W / 2, 440, 'REROLLED! −200', '#57E6C4', 24);
         audio.fanfare();
         break;
       }
@@ -1829,6 +1843,12 @@ function step(dt) {
         noodleIdx = 0;
         state.go(SCREENS.TITLE);
       };
+      // [C] copies the one-line run summary for bragging elsewhere
+      if (state.screen === SCREENS.GAMEOVER && input.takeKey('c')) {
+        const line = `MIDNIGHT SLURP — NIGHT ${state.night} · STYLE ${state.styleBest || 'C'} · ${state.score.toLocaleString('en-US')}`;
+        try { globalThis.navigator?.clipboard?.writeText?.(line); } catch { /* clipboard is a bonus, never a crash */ }
+        feel.floater(W / 2, 560, 'SUMMARY COPIED', '#57E6C4', 20);
+      }
       // A click restarts the run, same as Enter; release/right latches are
       // dropped so they cannot leak into the new run.
       const clicked = input.takeMousePressed();

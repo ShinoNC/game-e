@@ -712,6 +712,8 @@ export function drawGameOver(ctx, W, H, state, time) {
     labelText(ctx, felled ? '✓ FELLED' : seen ? 'SEEN' : '??', bx + 98, by + 16, 11,
       felled ? PALETTE.jade : seen ? PALETTE.amber : 'rgba(255,243,224,0.55)', 'right');
   });
+  // one-line run summary — the brag line, copyable with [C]
+  labelText(ctx, `NIGHT ${state.night} · STYLE ${state.styleBest || 'C'} · ${formatScore(state.score)} · [C] COPY`, W / 2, 582, 15, PALETTE.lanternHot, 'center');
   // three keycap buttons
   const buttons = [['RUN AGAIN', 'ENTER'], ['RETRY NIGHT', 'R'], ['MENU', 'ESC']];
   buttons.forEach(([label, key], i) => {

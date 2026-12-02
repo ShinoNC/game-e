@@ -137,7 +137,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   labelText(ctx, `NEXT: NIGHT ${nextNight} · ${nextDef.name}${bossNote}`, W / 2, 82, 17, PALETTE.cream, 'center');
   // the purse, top-right: what you can spend and what a reroll costs
   labelText(ctx, `TIPS ${formatScore(state.tips)}`, W - 24, 38, 20, PALETTE.amber, 'right');
-  if (state.rerollsLeft > 0) labelText(ctx, 'REROLL [X] 150', W - 24, 60, 14, PALETTE.cream, 'right');
+  if (state.rerollsLeft > 0) labelText(ctx, 'REROLL [X] 200', W - 24, 60, 14, PALETTE.cream, 'right');
   const rects = cardRects();
   choices.forEach((r, i) => {
     const rect = rects[i];
@@ -218,7 +218,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   ctx.lineWidth = 2;
   ctx.strokeRect(W / 2 - 150, 578, 300, 28);
   labelText(ctx, '[S] SKIP — TAKE 50 TIPS', W / 2, 598, 16, PALETTE.jade, 'center');
-  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (150 tips)' : ''}`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
+  labelText(ctx, `1–3 or CLICK — take recipe${state.rerollsLeft > 0 ? ' · X — reroll (200 tips)' : ''}`, W / 2, 628, 15, 'rgba(255,243,224,0.85)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 628, 13, 'rgba(255,179,71,0.85)', 'right');
 }
 
