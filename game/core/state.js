@@ -29,7 +29,7 @@ export class GameState {
     // staged screenshots seed their own bookkeeping in stageShot().
     this.bestScore = 0;
     this.recentRuns = [];
-    this.menuSel = 1; // NEW RUN
+    this.menuSel = 0; // NEW RUN
     this.runActive = false;
     this.info = null;
     this.dashboard = true;

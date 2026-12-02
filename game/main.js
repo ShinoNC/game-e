@@ -593,17 +593,6 @@ function activateMenu(i) {
       break;
     case 'GUIDE': state.go(SCREENS.GUIDE); break;
     case 'HOW TO PLAY': state.go(SCREENS.HOWTO); break;
-    case 'MAP': state.go(SCREENS.MAP); break;
-    case 'ACHIEVEMENTS':
-      openInfo('ACHIEVEMENTS', [
-        `${state.bestChain >= 3 ? '✓' : '·'} FIRST TRIPLE — chain ×3`,
-        `${state.bestChain >= 8 ? '✓' : '·'} TORNADO CHEF — chain ×8`,
-        `${state.spiritsSlurped >= 50 ? '✓' : '·'} BIG APPETITE — 50 spirits slurped`,
-        `${state.ownedRecipes.length >= 6 ? '✓' : '·'} RECIPE COLLECTOR — 6 recipes in a run`,
-        `${state.nightsSurvived >= 3 ? '✓' : '·'} HALF THE NIGHT — survive 3 nights`,
-        `${state.nightsSurvived >= 7 ? '✓' : '·'} DAWN BREAKER — survive all 7 nights`,
-      ]);
-      break;
     case 'STATS':
       openInfo('STATS', [
         `BEST SCORE — ${state.bestScore.toLocaleString('en-US')}`,
@@ -614,6 +603,13 @@ function activateMenu(i) {
         `SPIRITS SLURPED — ${state.spiritsSlurped}`,
         `BEST CHAIN — ×${state.bestChain}`,
         `RECIPES THIS RUN — ${state.ownedRecipes.length}/18`,
+        '— ACHIEVEMENTS —',
+        `${state.bestChain >= 3 ? '✓' : '·'} FIRST TRIPLE — chain ×3`,
+        `${state.bestChain >= 8 ? '✓' : '·'} TORNADO CHEF — chain ×8`,
+        `${state.spiritsSlurped >= 50 ? '✓' : '·'} BIG APPETITE — 50 spirits slurped`,
+        `${state.ownedRecipes.length >= 6 ? '✓' : '·'} RECIPE COLLECTOR — 6 recipes in a run`,
+        `${state.nightsSurvived >= 3 ? '✓' : '·'} HALF THE NIGHT — survive 3 nights`,
+        `${state.nightsSurvived >= 7 ? '✓' : '·'} DAWN BREAKER — survive all 7 nights`,
       ]);
       break;
   }
@@ -624,7 +620,7 @@ function menuInput() {
   if (input.takeKey('arrowup') || input.takeKey('w')) state.menuSel = (state.menuSel + MENU_ITEMS.length - 1) % MENU_ITEMS.length;
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     const r = menuItemRect(i);
-    if (input.mouseX >= r.x && input.mouseX <= r.x + r.w && input.mouseY >= r.y - 15 && input.mouseY <= r.y - 15 + r.h) {
+    if (input.mouseX >= r.x && input.mouseX <= r.x + r.w && input.mouseY >= r.y && input.mouseY <= r.y + r.h) {
       state.menuSel = i;
       if (input.takeMousePressed()) { activateMenu(i); return; }
     }
@@ -633,6 +629,8 @@ function menuInput() {
   // later when the cursor drifts onto an item; right-clicks never leak
   // into gameplay either.
   input.takeMousePressed(); input.takeRightPressed();
+  // MAP has no menu pill any more — the M hotkey still opens it.
+  if (input.takeKey('m')) { state.go(SCREENS.MAP); return; }
   for (let i = 0; i < MENU_ITEMS.length; i++) {
     if (input.takeKey(MENU_ITEMS[i].key.toLowerCase())) { state.menuSel = i; activateMenu(i); return; }
   }
@@ -718,7 +716,7 @@ function stageShot(name) {
     waveTotal = 30; // SERVED 31/30
     state.nightTime = 19;
   } else if (name === 'title') {
-    state.menuSel = 1;
+    state.menuSel = 0; // NEW RUN
     state.bestScore = 214880;
     // staged bookkeeping for the title shot only — real play starts empty
     state.recentRuns = [
