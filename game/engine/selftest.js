@@ -10,6 +10,7 @@ import { GameState } from '../core/state.js';
 import { Spirit } from '../core/spirits.js';
 import { NoodleLasso } from '../core/noodles.js';
 import { StyleMeter } from '../core/style.js';
+import { Scoring } from '../core/scoring.js';
 import { noodleById } from '../content/noodles-def.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
@@ -176,6 +177,23 @@ export function runSelfTests() {
     if (st.bestRankIdx !== 4) return 'best rank not tracked';
     for (let i = 0; i < 60 * 60; i++) st.update(DT); // 60s idle → full decay
     if (st.points !== 0 || st.rank.rank !== 'C') return `decay left points=${st.points} rank=${st.rank.rank}`;
+    return true;
+  });
+
+  // 10. Midnight Heat: skill events fill the gauge, 100 ignites 6s of
+  //     ×2, the gauge cannot refill while burning, and it cools after.
+  check('midnight_heat', () => {
+    const sc = new Scoring();
+    if (sc.addHeat('multiSnag') || sc.heat !== 25) return `heat=${sc.heat}`;
+    sc.addHeat('aged'); sc.addHeat('multiSnag'); // 75
+    if (sc.addHeat('pinball')) return 'ignited at 85';
+    if (!sc.addHeat('pileDriver')) return 'no ignition at 100';
+    if (!sc.heatActive || sc.heatT !== 6 || sc.heat !== 0) return `heatT=${sc.heatT} heat=${sc.heat}`;
+    if (sc.addHeat('aged')) return 'refilled while burning';
+    for (let i = 0; i < 60 * 7; i++) sc.update(DT);
+    if (sc.heatActive) return 'heat never cooled';
+    // fever is the ×3 summit at chain 25, 10 seconds long
+    if (sc.feverDur !== 10) return `feverDur=${sc.feverDur}`;
     return true;
   });
 

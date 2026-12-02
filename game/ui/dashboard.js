@@ -112,6 +112,13 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 48, W * Math.min(1, scoring.feverFrac), 7);
   ctx.restore();
   labelText(ctx, scoring.fever ? 'FEVER!' : 'FEVER', 8, 54, 11, scoring.fever ? PALETTE.feverRed : PALETTE.cream, 'left');
+  // MIDNIGHT HEAT sliver under the fever bar: orange gauge that fills
+  // on skill shots and burns down during the 6s ×2 window
+  ctx.fillStyle = 'rgba(255,243,224,0.08)';
+  ctx.fillRect(0, 55, W, 4);
+  ctx.fillStyle = scoring.heatActive ? '#FF7A3C' : '#C85A2A';
+  ctx.fillRect(0, 55, W * Math.min(1, scoring.heatFrac), 4);
+  if (scoring.heatActive) labelText(ctx, 'HEAT ×2', W - 8, 54, 11, '#FF7A3C', 'right');
 
   // ---- STYLE rank: the showmanship grade, bottom-right above the
   // band — big letter, progress to the next rank, live multiplier.

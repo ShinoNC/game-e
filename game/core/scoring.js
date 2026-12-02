@@ -12,13 +12,22 @@ export const CALLOUT_LADDER = [
   { at: 25, text: 'MIDNIGHT FRENZY!', sub: 'FEVER — double score' },
 ];
 
+// MIDNIGHT HEAT: the frequent peak. Scored skill events (multi-snag,
+// pinball, aged, fresh catch, pile-driver) fill the gauge; at 100 it
+// fires 6s of ×2 score with a light slow-mo — a payoff every 60–90s,
+// while FRENZY (chain 25) stays the rare ×3 summit.
+export const HEAT_GAIN = { multiSnag: 25, pinball: 10, aged: 25, freshCatch: 10, pileDriver: 15 };
+
 export class Scoring {
   constructor() {
     this.chain = 0;
     this.chainT = 0;
     this.multiplier = 1;
     this.feverT = 0;
-    this.feverDur = 8;
+    this.feverDur = 10;
+    this.heat = 0; // 0..100 gauge
+    this.heatT = 0; // seconds of HEAT left
+    this.heatDur = 6;
     this.bestChain = 0;
     this.announced = new Set();
     this.lastMilestone = null;
@@ -26,6 +35,21 @@ export class Scoring {
   }
 
   get fever() { return this.feverT > 0; }
+  get heatActive() { return this.heatT > 0; }
+  get heatFrac() { return this.heatT > 0 ? Math.min(1, this.heatT / this.heatDur) : Math.min(1, this.heat / 100); }
+
+  // Feed the heat gauge from a scored event. Returns true on the tick
+  // HEAT ignites (main.js announces it + slows time).
+  addHeat(kind) {
+    if (this.heatT > 0) return false;
+    this.heat += HEAT_GAIN[kind] || 0;
+    if (this.heat >= 100) {
+      this.heat = 0;
+      this.heatT = this.heatDur;
+      return true;
+    }
+    return false;
+  }
 
   get feverFrac() {
     if (this.feverT > 0) return Math.min(1, this.feverT / this.feverDur);
@@ -39,7 +63,7 @@ export class Scoring {
     this.multiplier = Math.min(10, 1 + Math.floor(this.chain / 2));
     // the STYLE rank multiplies the whole night's KOs — playing well
     // is worth more than playing safe, visibly, on every number
-    let gained = Math.round(baseScore * this.multiplier * mods.scoreMult * styleMult * (this.fever ? 2 : 1));
+    let gained = Math.round(baseScore * this.multiplier * mods.scoreMult * styleMult * (this.fever ? 3 : 1) * (this.heatActive ? 2 : 1));
     for (const rung of CALLOUT_LADDER) {
       if (this.chain === rung.at && !this.announced.has(rung.at)) {
         this.announced.add(rung.at);
@@ -65,6 +89,8 @@ export class Scoring {
       }
     }
     if (this.feverT > 0) this.feverT -= dt;
+    if (this.heatT > 0) this.heatT -= dt;
+    else if (this.heat > 0) this.heat = Math.max(0, this.heat - dt * 3);
   }
 
   reset() {
@@ -72,6 +98,8 @@ export class Scoring {
     this.chainT = 0;
     this.multiplier = 1;
     this.feverT = 0;
+    this.heat = 0;
+    this.heatT = 0;
     this.announced.clear();
     // the dashboard drama chip reads lastMilestone — a fresh run or night
     // must never open with the previous run's SLURP TRIPLE banner

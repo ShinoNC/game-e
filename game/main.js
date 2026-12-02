@@ -234,6 +234,13 @@ function nightFailed() {
 }
 
 function nightCleared() {
+  // DAWN BONUS: the night pays out on how clean it was — remaining
+  // lantern health × the STYLE rank you held at the whistle
+  const dawnBonus = Math.round(500 * (Math.max(0, player.hp) / 100) * style.multiplier);
+  if (dawnBonus > 0) {
+    state.score += dawnBonus;
+    if (state.score > state.bestScore) state.bestScore = state.score;
+  }
   // bank this night's score for the SCORE BY NIGHT chart
   state.nightScores[state.night - 1] = state.score - (state.nightStart?.score ?? 0);
   // boss rush jumps straight to night 3 — it never "survives" nights 1–2
@@ -248,6 +255,7 @@ function nightCleared() {
     state.endless = true;
     input.clearLatches();
     state.go(SCREENS.VICTORY);
+    if (dawnBonus > 0) feel.callout(`DAWN BONUS +${dawnBonus}`, 'clean night, high style', '#FFD166', 52);
     audio.fanfare();
     announce('Dawn breaks. Endless Midnight awaits.');
     return;
@@ -257,6 +265,7 @@ function nightCleared() {
   // no combat floater ("+30 TIPS" and friends) leaks onto the draft screen
   feel.clear();
   state.go(SCREENS.DRAFT);
+  if (dawnBonus > 0) feel.callout(`DAWN BONUS +${dawnBonus}`, 'clean night, high style', '#FFD166', 52);
   announce('Choose a recipe');
 }
 
@@ -270,6 +279,13 @@ function styleEvent(kind) {
   if (rose) {
     feel.callout(`STYLE ${rose.rank}!`, `score ×${rose.mult.toFixed(2).replace(/0$/, '')}`, rose.color, 56);
     audio.rankUp(style.rankIdx);
+    feel.feedback('small');
+  }
+  // the same scored events stoke MIDNIGHT HEAT — the frequent peak
+  if (scoring.addHeat(kind)) {
+    feel.callout('MIDNIGHT HEAT!', '×2 score — six seconds', '#FF7A3C', 58);
+    feel.slowMo(0.85, 6);
+    audio.combo(10);
     feel.feedback('small');
   }
 }
@@ -1591,6 +1607,7 @@ function step(dt) {
         bestChain: state.bestChain, koCount: state.koCount, broth: broth.value,
         chain: scoring.chain, mult: scoring.multiplier,
         stylePoints: style.points, styleRank: style.rankIdx, styleBest: state.styleBest,
+        heat: scoring.heat, heatT: scoring.heatT, feverT: scoring.feverT,
         lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
         // the demo fights the real run's leftover spirits and boss — it
         // must never cost a life, end the run, bank a night or change
@@ -1613,6 +1630,7 @@ function step(dt) {
       state.koCount = book.koCount; broth.value = book.broth;
       scoring.chain = book.chain; scoring.multiplier = book.mult;
       style.points = book.stylePoints; style.rankIdx = book.styleRank; state.styleBest = book.styleBest;
+      scoring.heat = book.heat; scoring.heatT = book.heatT; scoring.feverT = book.feverT;
       state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
       state.lifeTips = book.lifeTips;
       state.lives = book.lives; player.hp = book.hp; state.runActive = book.runActive;

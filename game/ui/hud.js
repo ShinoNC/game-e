@@ -125,6 +125,11 @@ export function drawHud(ctx, g, time) {
   const feverFrac = scoring.fever ? scoring.feverT / (scoring.feverDur * 1) : Math.min(1, scoring.chain / 25);
   ctx.fillStyle = scoring.fever ? PALETTE.feverRed : '#B23A48';
   ctx.fillRect(mx + 66, my + 25, 140 * Math.min(1, feverFrac), 10);
+  // MIDNIGHT HEAT gauge under the fever bar
+  ctx.fillStyle = 'rgba(255,243,224,0.10)';
+  ctx.fillRect(mx + 66, my + 37, 140, 4);
+  ctx.fillStyle = scoring.heatActive ? '#FF7A3C' : '#C85A2A';
+  ctx.fillRect(mx + 66, my + 37, 140 * Math.min(1, scoring.heatFrac), 4);
 
   // the one counter hint: badge numbers on spirits are noodle keys.
   // A resisted whip lights it up in the counter noodle's colour. Both
