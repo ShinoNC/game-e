@@ -3,7 +3,7 @@
 
 import { PALETTE } from '../engine/palette.js';
 import { outlinedText, labelText, panelChrome, formatScore } from '../engine/text.js';
-import { setProgress, recipeById, setOf } from '../content/recipes.js';
+import { setProgress, recipeById, setOf, draftCost } from '../content/recipes.js';
 import { nightDef, NIGHTS } from '../content/nights.js';
 import { bossDef } from '../content/bosses.js';
 
@@ -127,9 +127,10 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
   labelText(ctx, 'MIDNIGHT SLURP', 24, 38, 16, PALETTE.cream, 'left');
   outlinedText(ctx, 'TONIGHT’S RECIPE', W / 2, 66, 40, PALETTE.amber, 'center');
   // draft runs after a cleared night: state.night is the night just beaten
-  const nextNight = Math.min(NIGHTS.length, state.night + 1);
-  const bossNight = NIGHTS.find((n) => n.boss && n.n >= nextNight);
-  const bossNote = bossNight ? ` · BOSS: ${bossDef(bossNight.boss).name}` : '';
+  // (endless nights keep counting past 7 — nightDef builds them on the fly)
+  const nextNight = state.night + 1;
+  const nextDef = nightDef(nextNight);
+  const bossNote = nextDef.boss ? ` · BOSS: ${bossDef(nextDef.boss).name}` : '';
   const rerollNote = state.rerollsLeft > 0 ? ' · REROLL [X] 150' : '';
   labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} CLEARED · NEXT: NIGHT ${nextNight} · ${nightDef(nextNight).name}${bossNote} · TIPS IN THE TIN ${formatScore(state.tips)}${rerollNote}`, W / 2, 86, 16, PALETTE.cream, 'center');
   const rects = cardRects();
@@ -138,7 +139,8 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     const lift = hover === i ? -8 : 0;
     const y = rect.y + lift;
     const accent = RARITY_COLOR[r.rarity] || PALETTE.amber;
-    const affordable = state.tips >= r.cost;
+    const cost = draftCost(r, state.nightsSurvived);
+    const affordable = state.tips >= cost;
     panelChrome(ctx, rect.x, y, rect.w, rect.h, accent);
     if (!affordable) {
       ctx.fillStyle = 'rgba(2,4,16,0.45)';
@@ -150,7 +152,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
       ctx.strokeRect(rect.x + 9, y + 9, rect.w - 18, rect.h - 18);
     }
     labelText(ctx, r.rarity, rect.x + 18, y + 34, 18, accent, 'left');
-    labelText(ctx, `${formatScore(r.cost)} TIPS`, rect.x + rect.w - 18, y + 34, 18, affordable ? PALETTE.amber : PALETTE.vermillion, 'right');
+    labelText(ctx, `${formatScore(cost)} TIPS`, rect.x + rect.w - 18, y + 34, 18, affordable ? PALETTE.amber : PALETTE.vermillion, 'right');
     drawIcon(ctx, r.icon, rect.x + rect.w / 2, y + 92, 24);
     // set tag + milestone chip: what this pick does for its set
     const set = setOf(r.id);
@@ -180,7 +182,7 @@ export function drawDraft(ctx, state, W, H, hover = -1, time = 0) {
     if (!affordable) {
       // sits between the rarity/cost row and the icon — clear of the
       // recipe name below it
-      labelText(ctx, `NEED ${formatScore(r.cost - state.tips)} MORE TIPS`, rect.x + rect.w / 2, y + 56, 17, PALETTE.vermillion, 'center');
+      labelText(ctx, `NEED ${formatScore(cost - state.tips)} MORE TIPS`, rect.x + rect.w / 2, y + 56, 17, PALETTE.vermillion, 'center');
     }
   });
   // COOKBOOK row y412–456

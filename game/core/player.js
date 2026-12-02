@@ -14,6 +14,19 @@ export function setDashboardArena(on) {
   ARENA.bottom = on ? 532 : 566;
 }
 
+// Chef skins, unlocked by the best medal count across finished runs
+// (state.lifeMedals). Cycle on the title screen with [ and ]. The
+// BROTH CHARM (+25 broth capacity every night) unlocks at 10 medals.
+export const SKINS = [
+  { name: 'CLASSIC', medals: 0, apron: '#FFF3E0', hat: '#E8C98A', robe: '#2A2A55', torso: '#34346B' },
+  { name: 'JADE APRON', medals: 5, apron: '#BFF5E4', hat: '#8FE8CC', robe: '#1E4A44', torso: '#2A6A5E' },
+  { name: 'VERMILLION', medals: 15, apron: '#FFE3C9', hat: '#E63946', robe: '#6E1F2A', torso: '#8C2A38' },
+  { name: 'GOLDEN', medals: 20, apron: '#FFEDB0', hat: '#FFD166', robe: '#5A4416', torso: '#7A5E22' },
+  { name: 'DAWN', medals: 27, apron: '#EFFFF8', hat: '#57E6C4', robe: '#2A5A6E', torso: '#3A7A8E' },
+];
+export const CHARM_MEDALS = 10;
+export const CHARM_BROTH_BONUS = 25;
+
 export class Player {
   constructor() {
     this.x = 512;
@@ -31,6 +44,7 @@ export class Player {
     this.hurtT = 0;
     this.freezeT = 0; // per-pair hit-stop timer (feel.feedback)
     this.walkPhase = 0;
+    this.skin = SKINS[0]; // medal-unlocked chef skin (title [ / ])
     this.drawScale = 1; // visual size only; collision uses radius
     this.handX = this.x + 16;
     this.handY = this.y - 6;
@@ -108,16 +122,17 @@ export class Player {
     ctx.scale(s, s);
     ctx.translate(-x, -(this.y + 34));
     // legs / robe skirt — watercolor wash, hatched hem, inked edge
+    const skin = this.skin || SKINS[0];
     const skirt = (st) => traceRoughRect(ctx, x - 17, y + 6, 34, 28, { salt: st, r: 8 });
-    watercolor(ctx, skirt, this.hurtT > 0 ? '#E63946' : '#2A2A55', { cx: x, cy: y + 20, r: 26, salt: 43 });
+    watercolor(ctx, skirt, this.hurtT > 0 ? '#E63946' : skin.robe, { cx: x, cy: y + 20, r: 26, salt: 43 });
     hatch(ctx, skirt, x - 17, y + 22, 34, 12, { color: 'rgba(0,0,0,0.25)', spacing: 4, salt: 43 });
     outline(skirt);
-    // torso + cream apron
+    // torso + apron (skin colours; hurt flash still reads vermillion)
     const torso = (st) => traceRoughRect(ctx, x - 19, y - 22, 38, 32, { salt: st, r: 9 });
-    watercolor(ctx, torso, this.hurtT > 0 ? '#E63946' : '#34346B', { cx: x, cy: y - 6, r: 28, salt: 44 });
+    watercolor(ctx, torso, this.hurtT > 0 ? '#E63946' : skin.torso, { cx: x, cy: y - 6, r: 28, salt: 44 });
     outline(torso);
     const apron = (st) => traceRoughRect(ctx, x - 13, y - 14, 26, 26, { salt: st, r: 6 });
-    watercolor(ctx, apron, '#FFF3E0', { cx: x, cy: y - 1, r: 20, salt: 45 });
+    watercolor(ctx, apron, skin.apron, { cx: x, cy: y - 1, r: 20, salt: 45 });
     outline(apron, 3);
     // vermillion belt
     ctx.fillStyle = '#E63946';
@@ -129,7 +144,7 @@ export class Player {
     outline(head);
     // conical hat with bowl badge
     const hat = (st) => traceRoughPoly(ctx, [[x - 26, y - 40], [x, y - 58], [x + 26, y - 40]], { closed: true, salt: st });
-    watercolor(ctx, hat, '#E8C98A', { cx: x, cy: y - 46, r: 24, salt: 48 });
+    watercolor(ctx, hat, skin.hat, { cx: x, cy: y - 46, r: 24, salt: 48 });
     hatch(ctx, hat, x - 26, y - 58, 52, 18, { color: 'rgba(120,90,40,0.22)', spacing: 4, salt: 48 });
     outline(hat);
     ctx.fillStyle = '#E63946';

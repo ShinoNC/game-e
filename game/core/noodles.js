@@ -120,6 +120,7 @@ export class NoodleLasso {
           s.heldT = 0;
           this.held.push(s);
           events.onSnag?.(s);
+          if (s.perfectT > 0) { s.perfectCaught = true; events.onPerfectCatch?.(s); }
           break;
         }
       }
@@ -153,6 +154,7 @@ export class NoodleLasso {
           s.heldT = 0;
           this.held.push(s);
           events.onSnag?.(s);
+          if (s.perfectT > 0) { s.perfectCaught = true; events.onPerfectCatch?.(s); }
           if (this.held.length >= maxHeld) break;
         }
       }

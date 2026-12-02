@@ -11,7 +11,7 @@ import { Feel } from './engine/feel.js';
 import { MusicEngine } from './engine/audio.js';
 import { Camera } from './engine/camera.js';
 import { GameState, SCREENS, NIGHT_SECONDS } from './core/state.js';
-import { Player, ARENA, setDashboardArena } from './core/player.js';
+import { Player, ARENA, setDashboardArena, SKINS, CHARM_MEDALS, CHARM_BROTH_BONUS } from './core/player.js';
 import { NoodleLasso } from './core/noodles.js';
 import { BrothMeter } from './core/broth.js';
 import { Scoring } from './core/scoring.js';
@@ -20,12 +20,12 @@ import { Boss } from './core/boss.js';
 import { NOODLE_DEFS } from './content/noodles-def.js';
 import { nightDef, nightTotalSpirits } from './content/nights.js';
 import { bossDef } from './content/bosses.js';
-import { draftThree, recipeById, RECIPE_SETS } from './content/recipes.js';
+import { draftThree, recipeById, RECIPE_SETS, draftCost } from './content/recipes.js';
 import { Market } from './world/market.js';
 import { LanternStrings } from './world/lanterns.js';
 import { FloorStains } from './world/stains.js';
 import { drawHud, drawFeverVignette } from './ui/hud.js';
-import { drawTitle, drawHowTo, drawGuide, drawPause, drawNightIntro, drawBossIntro, drawGameOver, drawVictory, drawInfo, MENU_ITEMS, menuItemRect } from './ui/screens.js';
+import { drawTitle, drawHowTo, drawGuide, drawPause, drawNightIntro, drawBossIntro, drawGameOver, drawVictory, drawInfo, MENU_ITEMS, menuItemRect, pauseVolumeRect, pauseMuteRect, setHeroSkin } from './ui/screens.js';
 import { drawDraft, draftPickAt } from './ui/cards.js';
 import { drawDashboard } from './ui/dashboard.js';
 import { drawMap } from './ui/map.js';
@@ -33,30 +33,39 @@ import { PALETTE } from './engine/palette.js';
 import { setInkTime, paperGrain, traceRoughCircle, watercolor } from './engine/ink.js';
 
 const W = 1024, H = 640;
+// speaker icon, mid-right edge of the scene (live play only, never in
+// shots) — clear of the dashboard's top panels and bottom band
+const MUTE_RECT = { x: W - 46, y: H / 2 - 19, w: 38, h: 38 };
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
 const params = new URLSearchParams(location.search);
 const SHOT = params.get('shot');
 
 // Display scaling: the sim always runs in logical 1024×640 coordinates.
-// The canvas fills the whole viewport (CSS 100vw × 100vh) and the backing
-// store stretches with it; X and Y scale independently so there is never a
-// letterbox, at any window ratio.
-let viewScaleX = 1;
-let viewScaleY = 1;
+// The canvas fills the whole viewport (CSS 100vw × 100vh) and the scene
+// scales UNIFORMLY (one scale for X and Y, centred), so the chef never
+// distorts at any window ratio; the leftover bands become dark lantern
+// bars. Input converts client coords through the same offset + scale.
+let viewScale = 1;
+let viewOffX = 0;
+let viewOffY = 0;
 let shotSized = false;
+let inputRef = null; // set once Input exists; fitCanvas may run before it
 function fitCanvas() {
   if (SHOT) {
     // Guard: shot mode renders once and freezes; re-assigning canvas.width
-    // would wipe that frame, so size it exactly once.
+    // would wipe that frame, so size it exactly once. Shot mode always
+    // renders the exact 1024×640 frame — no letterbox, scale 1.
     if (shotSized) return;
     shotSized = true;
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     canvas.width = W;
     canvas.height = H;
-    viewScaleX = 1;
-    viewScaleY = 1;
+    viewScale = 1;
+    viewOffX = 0;
+    viewOffY = 0;
+    inputRef?.setView(1, 0, 0);
     return;
   }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -64,8 +73,10 @@ function fitCanvas() {
   const ch = canvas.clientHeight || H;
   canvas.width = Math.round(cw * dpr);
   canvas.height = Math.round(ch * dpr);
-  viewScaleX = canvas.width / W;
-  viewScaleY = canvas.height / H;
+  viewScale = Math.min(canvas.width / W, canvas.height / H);
+  viewOffX = (canvas.width - W * viewScale) / 2;
+  viewOffY = (canvas.height - H * viewScale) / 2;
+  inputRef?.setView(viewScale / dpr, viewOffX / dpr, viewOffY / dpr);
 }
 window.addEventListener('resize', fitCanvas);
 window.addEventListener('orientationchange', fitCanvas);
@@ -73,13 +84,29 @@ fitCanvas();
 requestAnimationFrame(fitCanvas);
 const SEED = parseInt(params.get('seed') || '20261202', 10);
 
-const rng = new Rng(SEED);
+let rng = new Rng(SEED); // re-seeded by DAILY RUN (date seed)
 const input = new Input(canvas);
+inputRef = input;
+fitCanvas(); // sync the letterbox view into input now that it exists
 const state = new GameState();
 state.seed = SEED; // shown in the control bars (SEED 20261202)
 setDashboardArena(state.dashboard);
 const player = new Player();
 player.drawScale = 1.3; // gameplay chef reads at hero size (~120px)
+player.skin = SKINS[state.skinIdx || 0];
+setHeroSkin(player.skin);
+
+// cycle medal-unlocked chef skins on the title screen ([ / ])
+function cycleSkin(dir) {
+  const unlocked = SKINS.filter((s) => (state.lifeMedals || 0) >= s.medals);
+  if (unlocked.length < 2) return;
+  const cur = unlocked.indexOf(SKINS[state.skinIdx || 0]);
+  const next = unlocked[(cur + dir + unlocked.length) % unlocked.length];
+  state.skinIdx = SKINS.indexOf(next);
+  player.skin = next;
+  setHeroSkin(next);
+  audio.snag();
+}
 const scoring = new Scoring();
 const broth = new BrothMeter();
 const feel = new Feel();
@@ -117,14 +144,16 @@ function startNight(n) {
   // the furthest night ever entered — title lanterns read this, so a
   // fresh run can never overwrite a deeper run's progress
   state.maxNightReached = Math.max(state.maxNightReached || 0, n);
-  // every night opens with a full broth meter (100%)
-  broth.max = 100 * (state.mods.brothMax || 1);
+  // every night opens with a full broth meter (100%); the BROTH CHARM
+  // (10 medals banked) adds +25 capacity on top, every night
+  broth.max = 100 * (state.mods.brothMax || 1) + ((state.lifeMedals || 0) >= CHARM_MEDALS ? CHARM_BROTH_BONUS : 0);
   broth.value = broth.max;
   // the chart's single source: score as this night begins (retry of the
   // same night re-records the same restored value)
   state.nightStartScores[n - 1] = state.score;
   state.runActive = true;
   player.hp = 100;
+  state.nightWhipBonus = 0; // SHARP NOODLE purchases last one night only
   state.servedThisNight = 0;
   state.hitThisNight = false;
   const nd = nightDef(n);
@@ -205,17 +234,19 @@ function nightCleared() {
   // bank this night's score for the SCORE BY NIGHT chart
   state.nightScores[state.night - 1] = state.score - (state.nightStart?.score ?? 0);
   // boss rush jumps straight to night 3 — it never "survives" nights 1–2
-  if (state.mode === 'run') state.nightsSurvived = state.night;
+  if (state.mode !== 'bossrush') state.nightsSurvived = state.night;
   // clearing a night relights every lantern and the chef starts the
   // next night at full health (startNight sets hp back to 100)
   state.lives = Math.max(state.lives, 3);
   scoring.reset();
-  if (state.night >= 7) {
-    state.finishRun(true);
+  if (state.night === 7 && !state.endless) {
+    // dawn reached — the run stays alive on the VICTORY screen: ENTER
+    // dives into ENDLESS MIDNIGHT, ESC banks the win (finishRun there)
+    state.endless = true;
     input.clearLatches();
     state.go(SCREENS.VICTORY);
     audio.fanfare();
-    announce('Dawn breaks. You win.');
+    announce('Dawn breaks. Endless Midnight awaits.');
     return;
   }
   state.draftChoices = draftThree(rng, state.ownedRecipes);
@@ -233,6 +264,13 @@ const events = {
     audio.snag();
     particles.sparks(s.x, s.y, 8, rng);
     if (noodle.def.special === 'lightning') chainLightning(s, 1);
+  },
+  onPerfectCatch(s) {
+    // caught inside the 120ms window after spawn / a sharp turn —
+    // this spirit pays ×1.5 score when it is served
+    feel.floater(s.x, s.y - 46, 'PERFECT!', '#FFD166', 24);
+    particles.sparks(s.x, s.y, 14, rng, '#FFD166');
+    audio.perfect();
   },
   onWrongCatch(s) {
     // wrong noodle: the spirit slips off the rope — same shudder + hint
@@ -260,7 +298,8 @@ const events = {
     state.servedThisNight += 1;
     state.lifeSlurped += 1;
     state.koCount += 1;
-    const gained = scoring.onKO(s.def.score, state.mods, feel, audio, s.x, s.y);
+    const baseScore = s.perfectCaught ? Math.round(s.def.score * 1.5) : s.def.score;
+    const gained = scoring.onKO(baseScore, state.mods, feel, audio, s.x, s.y);
     state.score += gained;
     // BEST tracks the live score too — a run that ends without
     // finishRun (quit to title mid-run) must not leave BEST at 0
@@ -413,10 +452,16 @@ function damageSpirit(s, amount, source, noodleId) {
 // spirit shudders, its counter badge pulses, sparks fly in the counter
 // noodle's colour and the HUD counter hint lights up — the badge
 // number (NOODLE RACK 1–4) already says which noodle to switch to.
+// One whip-damage number everywhere: noodle base + recipe mods + the
+// mid-night SHARP NOODLE purchase (resets every night).
+function whipDamageNow() {
+  return noodle.def.whipDamage + state.mods.whipDamage + (state.nightWhipBonus || 0);
+}
+
 function applyWhipDamage(s) {
   // full whip damage on paper — damageSpirit's counter gate zeroes it
   // (with shudder + hint feedback) when this noodle is not the counter
-  const dmg = noodle.def.whipDamage + state.mods.whipDamage;
+  const dmg = whipDamageNow();
   if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
 }
 
@@ -449,6 +494,35 @@ function updatePlaying(dt, demo = false) {
       noodle.setDef(NOODLE_DEFS[i]);
       feel.floater(player.x, player.y - 48, NOODLE_DEFS[i].name, NOODLE_DEFS[i].glow, 18);
       feel.floater(player.x, player.y - 30, NOODLE_DEFS[i].tag, '#FFF3E0', 13);
+    }
+  }
+
+  // mid-night shop: spend the tin's tips without leaving the fight.
+  // [B] broth refill 100 · [V] sharp noodle +1 whip damage 250 (max 3,
+  // resets at dawn). Refusals announce themselves like the draft's.
+  if (!demo && input.takeKey('b')) {
+    if (state.tips >= 100 && broth.value < broth.max) {
+      state.tips -= 100;
+      broth.value = broth.max;
+      feel.floater(player.x, player.y - 48, 'BROTH REFILLED −100', '#FFD166', 17);
+      audio.fanfare();
+    } else {
+      feel.floater(player.x, player.y - 48, broth.value >= broth.max ? 'BROTH ALREADY FULL' : 'REFILL NEEDS 100 TIPS', '#FF5A3C', 15);
+      audio.hurt();
+    }
+  }
+  if (!demo && input.takeKey('v')) {
+    if ((state.nightWhipBonus || 0) >= 3) {
+      feel.floater(player.x, player.y - 48, 'NOODLE ALREADY RAZOR-SHARP', '#FF5A3C', 15);
+      audio.hurt();
+    } else if (state.tips >= 250) {
+      state.tips -= 250;
+      state.nightWhipBonus = (state.nightWhipBonus || 0) + 1;
+      feel.floater(player.x, player.y - 48, `SHARP NOODLE +1 DMG −250 (${state.nightWhipBonus}/3)`, '#FFD166', 17);
+      audio.fanfare();
+    } else {
+      feel.floater(player.x, player.y - 48, 'SHARP NOODLE NEEDS 250 TIPS', '#FF5A3C', 15);
+      audio.hurt();
     }
   }
 
@@ -597,7 +671,7 @@ function updatePlaying(dt, demo = false) {
   if (boss && boss.alive && (boss.freezeT || 0) <= 0 && noodle.mode === 'whipping' && dist(noodle.tipX, noodle.tipY, boss.x, boss.y) < boss.radius + 36) {
     if (!boss.whipHitT || boss.whipHitT <= 0) {
       boss.whipHitT = 0.35;
-      boss.damage(noodle.def.whipDamage + mods.whipDamage, mods, events);
+      boss.damage(whipDamageNow(), mods, events);
       audio.bossHit();
       feel.feedback('medium', { freeze: [player, boss] });
     }
@@ -751,6 +825,8 @@ function autopilot(dt) {
 
 function startRun() {
   audio.ensure();
+  rng = new Rng(SEED);
+  state.seed = SEED;
   state.resetRun();
   scoring.reset();
   stains.clear();
@@ -758,8 +834,31 @@ function startRun() {
   startNight(1);
 }
 
+// DAILY RUN: one seed per calendar day (YYYYMMDD) — the same market
+// for every chef today. Best score lives in state.dailyBest (session
+// only; durable storage comes with the portal SDK later).
+function dailySeed() {
+  const d = new Date();
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+function startDaily() {
+  audio.ensure();
+  const seed = dailySeed();
+  rng = new Rng(seed);
+  state.seed = seed;
+  state.resetRun();
+  state.mode = 'daily';
+  scoring.reset();
+  stains.clear();
+  noodleIdx = 0;
+  startNight(1);
+}
+
 function startBossRush() {
   audio.ensure();
+  rng = new Rng(SEED);
+  state.seed = SEED;
   state.resetRun();
   state.mode = 'bossrush';
   scoring.reset();
@@ -787,6 +886,7 @@ function activateMenu(i) {
       break;
     case 'NEW RUN': startRun(); break;
     case 'BOSS RUSH': startBossRush(); break;
+    case 'DAILY RUN': startDaily(); break;
     case 'CHALLENGES':
       openInfo('CHALLENGES', [
         `SLURP 100 SPIRITS — ${Math.min(100, state.lifeSlurped)}/100`,
@@ -806,6 +906,7 @@ function activateMenu(i) {
           ? `CURRENT RUN SCORE — ${state.score.toLocaleString('en-US')}`
           : 'CURRENT RUN — none yet (NEW RUN to start)',
         `TIPS EARNED — ${state.lifeTips.toLocaleString('en-US')}`,
+        `DAILY BEST — ${state.dailyBest ? `${state.dailyBest.score.toLocaleString('en-US')} (seed ${state.dailyBest.seed})` : 'no daily run yet'}`,
         `SPIRITS SLURPED — ${state.lifeSlurped}`,
         `BEST CHAIN — ×${state.lifeBestChain}`,
         `RECIPES THIS RUN — ${state.ownedRecipes.length}/18`,
@@ -1145,9 +1246,42 @@ function stageShot(name) {
 
 // ---------------- render ----------------
 
+// Letterbox bars: dark bands with a string of lantern dots, drawn in
+// device pixels under the uniformly-scaled scene. Only outside shot
+// mode — screenshots always render the exact 1024×640 frame.
+function drawLetterbox() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#07071A';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const dot = (x, y, i) => {
+    const pulse = 0.75 + 0.25 * Math.sin(time * 2 + i * 1.7);
+    const g = ctx.createRadialGradient(x, y, 1, x, y, 16);
+    const col = i % 3 === 2 ? '87,230,196' : '255,179,71';
+    g.addColorStop(0, `rgba(${col},${0.5 * pulse})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = i % 3 === 2 ? '#57E6C4' : '#FFB347';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+  };
+  if (viewOffX > 8) {
+    for (let y = 40, i = 0; y < canvas.height; y += 92, i++) {
+      dot(viewOffX / 2, y, i);
+      dot(canvas.width - viewOffX / 2, y + 46, i + 1);
+    }
+  }
+  if (viewOffY > 8) {
+    for (let x = 40, i = 0; x < canvas.width; x += 92, i++) {
+      dot(x, viewOffY / 2, i);
+      dot(x + 46, canvas.height - viewOffY / 2, i + 1);
+    }
+  }
+}
+
 function render() {
   setInkTime(time); // hand-drawn boil phase for every inked outline
-  ctx.setTransform(viewScaleX, 0, 0, viewScaleY, 0, 0);
+  if (!SHOT && (viewOffX > 0.5 || viewOffY > 0.5)) drawLetterbox();
+  ctx.setTransform(viewScale, 0, 0, viewScale, viewOffX, viewOffY);
   ctx.save();
   market.drawSky(ctx, W, H, scoring.fever, time);
   market.drawSkyline(ctx, H);
@@ -1261,6 +1395,36 @@ function render() {
   // draft floaters (NOT ENOUGH TIPS, REROLLED!) draw over the cards and
   // the COOKBOOK row — never buried under them
   if (state.screen === SCREENS.DRAFT) feel.drawFloaters(ctx);
+
+  // pause screen reads volume/mute off state (kept in sync here)
+  state.audioVolume = audio.volume;
+  state.audioMuted = audio.muted;
+  // speaker icon: always reachable in live play (click or [0]); staged
+  // screenshots stay clean of it
+  if (!SHOT) {
+    const r = MUTE_RECT;
+    ctx.fillStyle = 'rgba(8,6,18,0.85)';
+    ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 8); ctx.fill();
+    ctx.strokeStyle = audio.muted ? '#FF5A3C' : '#FFB347';
+    ctx.lineWidth = 2; ctx.stroke();
+    const cx = r.x + 13, cy = r.y + r.h / 2;
+    ctx.fillStyle = '#FFF3E0';
+    ctx.beginPath();
+    ctx.moveTo(cx - 6, cy - 4); ctx.lineTo(cx - 1, cy - 4); ctx.lineTo(cx + 5, cy - 9);
+    ctx.lineTo(cx + 5, cy + 9); ctx.lineTo(cx - 1, cy + 4); ctx.lineTo(cx - 6, cy + 4);
+    ctx.closePath(); ctx.fill();
+    if (audio.muted) {
+      ctx.strokeStyle = '#FF5A3C'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + 9, cy - 6); ctx.lineTo(cx + 18, cy + 6);
+      ctx.moveTo(cx + 18, cy - 6); ctx.lineTo(cx + 9, cy + 6);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#57E6C4'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(cx + 7, cy, 6, -0.9, 0.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx + 7, cy, 11, -0.9, 0.9); ctx.stroke();
+    }
+  }
 }
 
 // ---------------- main loop ----------------
@@ -1312,9 +1476,23 @@ function step(dt) {
     state.runTime += sdt;
   }
 
+  // global mute: [0] anywhere, or a click on the speaker icon (drawn
+  // bottom-right in live play; staged shots never show it)
+  if (!SHOT && input.takeKey('0')) audio.toggleMute();
+  if (!SHOT && input.mousePressed &&
+      input.mouseX >= MUTE_RECT.x && input.mouseX <= MUTE_RECT.x + MUTE_RECT.w &&
+      input.mouseY >= MUTE_RECT.y && input.mouseY <= MUTE_RECT.y + MUTE_RECT.h) {
+    input.takeMousePressed();
+    audio.toggleMute();
+  }
+
   switch (state.screen) {
     case SCREENS.TITLE: {
-      if (!SHOT) menuInput();
+      if (!SHOT) {
+        if (input.takeKey('[')) cycleSkin(-1);
+        if (input.takeKey(']')) cycleSkin(1);
+        menuInput();
+      }
       if (state.screen !== SCREENS.TITLE) break;
       if (!spirits.length && !spawnQueue.length) {
         // seed the attract demo
@@ -1372,13 +1550,28 @@ function step(dt) {
       input.discardClicks(); // keyboard-only screen: drop stray clicks
       if (input.takeKey('enter') || input.takeKey('escape')) state.go(SCREENS.TITLE);
       break;
-    case SCREENS.PAUSED:
+    case SCREENS.PAUSED: {
       // ESC or Enter resumes; Q quits to the title keeping the run alive
       // (CONTINUE picks it back up). Progress is never lost here.
-      input.discardClicks();
+      // Audio: ←/→ or a click on the bar sets volume, M (or the button)
+      // toggles mute — the same rects drawPause renders.
+      if (input.takeKey('arrowleft')) audio.setVolume(audio.volume - 0.1);
+      if (input.takeKey('arrowright')) audio.setVolume(audio.volume + 0.1);
+      if (input.takeKey('m')) audio.toggleMute();
+      if (input.takeMousePressed()) {
+        const vr = pauseVolumeRect(W), mr = pauseMuteRect(W);
+        if (input.mouseX >= vr.x && input.mouseX <= vr.x + vr.w && input.mouseY >= vr.y - 6 && input.mouseY <= vr.y + vr.h + 6) {
+          audio.setVolume((input.mouseX - vr.x) / vr.w);
+          if (audio.muted && audio.volume > 0) audio.toggleMute();
+        } else if (input.mouseX >= mr.x && input.mouseX <= mr.x + mr.w && input.mouseY >= mr.y && input.mouseY <= mr.y + mr.h) {
+          audio.toggleMute();
+        }
+      }
+      input.takeMouseReleased(); input.takeRightPressed();
       if (input.takeKey('escape') || input.takeKey('enter')) state.go(SCREENS.PLAYING);
       else if (input.takeKey('q')) state.go(SCREENS.TITLE);
       break;
+    }
     case SCREENS.MAP:
       input.discardClicks();
       // ESC/M returns to wherever the map was opened from — title stays
@@ -1446,14 +1639,16 @@ function step(dt) {
       }
       if (pick >= 0 && state.draftChoices[pick]) {
         const choice = state.draftChoices[pick];
-        // Real prices: not enough tips, no recipe. The card is locked in
-        // the UI and the refusal is announced, never silent.
-        if (state.tips < choice.cost) {
+        // Real prices, scaled by nights cleared: not enough tips, no
+        // recipe. The card is locked in the UI and the refusal is
+        // announced, never silent.
+        const cost = draftCost(choice, state.nightsSurvived);
+        if (state.tips < cost) {
           feel.floater(W / 2, 440, 'NOT ENOUGH TIPS', '#FF5A3C', 24);
           audio.hurt();
           break;
         }
-        state.tips -= choice.cost;
+        state.tips -= cost;
         const setsBefore = new Set(state.setsDone || []);
         state.applyRecipe(choice);
         audio.fanfare();
@@ -1490,6 +1685,21 @@ function step(dt) {
       // dropped so they cannot leak into the new run.
       const clicked = input.takeMousePressed();
       input.takeMouseReleased(); input.takeRightPressed();
+      // VICTORY with a live endless run: ENTER drafts into night 8+,
+      // ESC banks the dawn win and returns to title
+      if (state.screen === SCREENS.VICTORY && state.endless && state.runActive) {
+        if (input.takeKey('enter') || clicked) {
+          state.draftChoices = draftThree(rng, state.ownedRecipes);
+          state.rerollsLeft = 1;
+          feel.clear();
+          state.go(SCREENS.DRAFT);
+          announce('Endless Midnight — choose a recipe');
+        } else if (input.takeKey('escape')) {
+          state.finishRun(true);
+          toTitle();
+        }
+        break;
+      }
       if (input.takeKey('enter') || clicked) {
         state.lastFinishedEntry = null;
         state.resetRun();
@@ -1527,8 +1737,10 @@ function step(dt) {
   input.tick(dt);
 }
 
-window.addEventListener('pointerdown', () => audio.ensure(), { once: true });
-window.addEventListener('keydown', () => audio.ensure(), { once: true });
+// AudioContext unlock: first gesture builds it, every later gesture
+// resumes it if the browser suspended it — no silent game, ever.
+window.addEventListener('pointerdown', () => audio.unlock());
+window.addEventListener('keydown', () => audio.unlock());
 
 // alt-tab / tab switch mid-fight pauses the run instead of letting the
 // market play on without the chef (ESC/Enter resumes from PAUSED)

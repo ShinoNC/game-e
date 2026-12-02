@@ -21,6 +21,25 @@ export const SCREENS = {
 
 export const NIGHT_SECONDS = 180; // one night of market time, for DAWN IN
 
+// 27 medals, each a plain condition over the run's own numbers. The
+// game-over header counts this run's medals; the best count across
+// finished runs (lifeMedals, session only) unlocks skins and the charm.
+export const MEDALS = [
+  (s) => s.spiritsSlurped >= 1, (s) => s.spiritsSlurped >= 50, (s) => s.spiritsSlurped >= 100,
+  (s) => s.spiritsSlurped >= 250, (s) => s.spiritsSlurped >= 500, (s) => s.spiritsSlurped >= 1000,
+  (s) => s.bestChain >= 3, (s) => s.bestChain >= 8, (s) => s.bestChain >= 15, (s) => s.bestChain >= 25,
+  (s) => s.nightsSurvived >= 1, (s) => s.nightsSurvived >= 3, (s) => s.nightsSurvived >= 5, (s) => s.nightsSurvived >= 7,
+  (s) => s.ownedRecipes.length >= 1, (s) => s.ownedRecipes.length >= 3,
+  (s) => s.ownedRecipes.length >= 6, (s) => s.ownedRecipes.length >= 10,
+  (s) => (s.bossesBeaten || 0) >= 1, (s) => (s.bossesBeaten || 0) >= 2, (s) => (s.bossesBeaten || 0) >= 3,
+  (s) => s.score >= 10000, (s) => s.score >= 50000, (s) => s.score >= 100000, (s) => s.score >= 200000,
+  (s) => s.frenzies >= 1, (s) => s.frenzies >= 5,
+];
+
+export function medalCount(s) {
+  return MEDALS.filter((m) => m(s)).length;
+}
+
 export class GameState {
   constructor() {
     this.screen = SCREENS.TITLE;
@@ -35,6 +54,12 @@ export class GameState {
     this.lifeSlurped = 0;
     this.lifeBestChain = 0;
     this.lifeTips = 0;
+    // session-only meta (no durable storage yet): best medal count over
+    // finished runs drives skin/charm unlocks; dailyBest is today's
+    // DAILY RUN scoreboard; skinIdx is the chef skin picked on title.
+    this.lifeMedals = 0;
+    this.dailyBest = null; // { seed, score }
+    this.skinIdx = 0;
     this.menuSel = 0; // NEW RUN
     this.runActive = false;
     this.mode = 'run'; // 'run' (7 nights) | 'bossrush' (straight to the night-3 boss)
@@ -52,7 +77,9 @@ export class GameState {
 
   resetRun() {
     this.runActive = false;
-    this.mode = 'run';
+    this.mode = 'run'; // 'run' | 'bossrush' | 'daily'
+    this.endless = false; // past dawn: nights keep coming, score runs on
+    this.nightWhipBonus = 0; // SHARP NOODLE stacks bought this night
     this.lastFinishedEntry = null;
     this.night = 1;
     this.score = 0;
@@ -111,6 +138,7 @@ export class GameState {
       nightStartScores: [...this.nightStartScores],
       slurpedTypes: [...this.slurpedTypes],
       mode: this.mode,
+      endless: this.endless,
       nightsSurvived: this.nightsSurvived,
       koCount: this.koCount,
       ownedRecipes: [...this.ownedRecipes],
@@ -142,6 +170,7 @@ export class GameState {
     this.nightStartScores = [...(s.nightStartScores ?? [])];
     this.slurpedTypes = [...(s.slurpedTypes ?? [])];
     this.mode = s.mode ?? this.mode;
+    this.endless = s.endless ?? this.endless;
     this.nightsSurvived = s.nightsSurvived;
     this.koCount = s.koCount;
     this.ownedRecipes = [...s.ownedRecipes];
@@ -189,13 +218,20 @@ export class GameState {
 
   finishRun(won) {
     if (!this.runActive) return; // one entry per run, never two
-    // Progress counts nights actually cleared (boss rush clears none of
-    // nights 1–2 by jumping to the night-3 boss). One formula everywhere:
-    // cleared/7 — the same number the game-over strip prints. A loss can
-    // never read 100%: only DAWN! earns that.
+    // An endless run already saw the dawn — however it ends, it counts
+    // as a win. Progress counts nights actually cleared (boss rush
+    // clears none of nights 1–2 by jumping to the night-3 boss). One
+    // formula everywhere: cleared/7 — the same number the game-over
+    // strip prints. A loss can never read 100%: only DAWN! earns that.
+    won = won || this.endless;
     const pct = won ? 100
       : this.mode === 'bossrush' ? Math.min(99, Math.round((this.bossesBeaten / 3) * 100))
       : Math.min(99, Math.round((this.nightsSurvived / 7) * 100));
+    // meta bookkeeping (session only): medal unlocks + daily board
+    this.lifeMedals = Math.max(this.lifeMedals, medalCount(this));
+    if (this.mode === 'daily' && (!this.dailyBest || this.dailyBest.seed !== this.seed || this.score > this.dailyBest.score)) {
+      this.dailyBest = { seed: this.seed, score: this.score };
+    }
     const mm = String(Math.floor(this.runTime / 60)).padStart(2, '0');
     const ss = String(Math.floor(this.runTime % 60)).padStart(2, '0');
     const entry = { pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score, time: `${mm}:${ss}`, night: this.night };

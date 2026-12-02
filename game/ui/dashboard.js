@@ -254,7 +254,7 @@ export function drawDashboard(ctx, view, time) {
   ctx.textAlign = 'left';
   ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
   if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
-  ctx.fillText("①–④ counter noodle · TAB board · M map · ESC pause", 24, 632);
+  ctx.fillText("①–④ counter noodle · TAB board · M map · B broth · V sharp · ESC pause", 24, 632);
   ctx.shadowBlur = 0;
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 632, 13, 'rgba(255,179,71,0.85)', 'right');
 }

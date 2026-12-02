@@ -47,9 +47,9 @@ html, body {
 
 #game {
   /* Display layer fills the whole viewport (logical sim stays 1024×640;
-     1024×640 is only the screenshot-optimised size). X and Y scale
-     independently in fitCanvas, so the canvas always covers 100vw × 100vh
-     with no letterbox at any window ratio. */
+     1024×640 is only the screenshot-optimised size). fitCanvas scales
+     the scene uniformly and centres it — leftover bands are dark
+     lantern bars, so the scene never distorts at any window ratio. */
   width: 100vw;
   height: 100vh;
   display: block;

@@ -26,6 +26,30 @@ export class MusicEngine {
     this.fever = false;
     this.enabled = true;
     this._visBound = false;
+    // player volume (0..1) + mute — session only, set from the pause
+    // screen slider / mute button; master gain = MASTER_GAIN × volume
+    this.volume = 1;
+    this.muted = false;
+  }
+
+  // First-gesture unlock: build the context once, then resume it on
+  // every later gesture (browsers suspend idle contexts; a resume on
+  // pointer/key is always allowed).
+  unlock() {
+    if (!this.enabled) return;
+    if (!this.ctx) { this.ensure(); return; }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+
+  setVolume(v) {
+    this.volume = Math.max(0, Math.min(1, v));
+    if (this.master) this.master.gain.value = this.muted ? 0 : MASTER_GAIN * this.volume;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : MASTER_GAIN * this.volume;
+    return this.muted;
   }
 
   ensure() {
@@ -43,7 +67,7 @@ export class MusicEngine {
       this.comp.release.value = 0.25;
       this.comp.connect(this.ctx.destination);
       this.master = this.ctx.createGain();
-      this.master.gain.value = MASTER_GAIN;
+      this.master.gain.value = this.muted ? 0 : MASTER_GAIN * this.volume;
       this.master.connect(this.comp);
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = MUSIC_BASE;
@@ -143,6 +167,12 @@ export class MusicEngine {
     const base = 523 * Math.pow(2, Math.min(chain, 12) / 12);
     this._pluck(base, t, 0.25, 0.3, this.sfxGain);
     this._pluck(base * 1.5, t + 0.06, 0.3, 0.24, this.sfxGain);
+  }
+  perfect() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._pluck(1174, t, 0.3, 0.32, this.sfxGain);
+    this._pluck(1568, t + 0.05, 0.38, 0.26, this.sfxGain);
   }
   hurt() { if (this.ctx) { const t = this.ctx.currentTime; this._pluck(160, t, 0.35, 0.45, this.sfxGain, true); this._noise(t, 0.2, 0.3, 300, 0.7); } }
   bossHit() { if (this.ctx) this._noise(this.ctx.currentTime, 0.12, 0.45, 260, 0.9); }

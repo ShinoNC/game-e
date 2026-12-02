@@ -46,6 +46,13 @@ export function recipeById(id) {
   return RECIPES.find((r) => r.id === id) || RECIPES[0];
 }
 
+// Draft prices climb as the run deepens: +25% per night cleared, so a
+// fat purse late in the run still faces a real choice. The card, the
+// affordability check and the deduction all read this one number.
+export function draftCost(recipe, nightsCleared = 0) {
+  return Math.round(recipe.cost * (1 + 0.25 * Math.max(0, nightsCleared)));
+}
+
 export function draftThree(rng, owned, exclude = []) {
   // `exclude` carries the cards currently on the table (reroll): the new
   // hand is drawn from the rest of the book, so a reroll always shows

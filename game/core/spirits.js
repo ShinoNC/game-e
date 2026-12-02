@@ -41,12 +41,20 @@ export class Spirit {
     this.trailT = 0;
     this.splashed = false;
     this.bornT = 0;
+    // PERFECT catch window: 120ms after spawn and after every sharp
+    // direction change (>60° against the heading 0.18s ago). A catch
+    // inside the window pays ×1.5 score — the skill shot of the game.
+    this.perfectT = 0.12;
+    this.perfectCaught = false;
+    this._angRef = null;
+    this._angRefT = 0;
   }
 
   get alive() { return this.hp > 0; }
 
   update(dt, chef, rng, events, mods) {
     this.bornT += dt;
+    if (this.perfectT > 0) this.perfectT -= dt;
     this.wobble += dt * 3;
     if (this.hitFlash > 0) this.hitFlash -= dt;
     if (this.resistT > 0) this.resistT -= dt;
@@ -142,6 +150,21 @@ export class Spirit {
     }
     this.x += this.vx * dt;
     this.y += this.vy * dt;
+    // PERFECT window refresh: compare today's heading with the heading
+    // 0.18s ago — a sharp turn (charger launch, wall bounce, zigzag
+    // extreme, chef cutting across) reopens the 120ms catch window.
+    this._angRefT += dt;
+    if (Math.hypot(this.vx, this.vy) > 5) {
+      const ang = Math.atan2(this.vy, this.vx);
+      if (this._angRef === null) { this._angRef = ang; this._angRefT = 0; }
+      else if (this._angRefT >= 0.18) {
+        let diff = Math.abs(ang - this._angRef) % (Math.PI * 2);
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        if (diff > 1.05) this.perfectT = 0.12;
+        this._angRef = ang;
+        this._angRefT = 0;
+      }
+    }
     if (this.def.behaviour === 'bouncer') {
       if (this.x < ARENA.left + this.radius || this.x > ARENA.right - this.radius) this.vx *= -1;
       if (this.y < ARENA.top + this.radius || this.y > ARENA.bottom - this.radius) this.vy *= -1;

@@ -46,8 +46,26 @@ export const NIGHTS = [
   },
 ];
 
+// ENDLESS MIDNIGHT: past night 7 the market never closes. Each endless
+// night builds on night 7's roster — more spirits, faster spawns, higher
+// speed, a rotating boss every third night — while the score runs on.
+const ENDLESS_BOSSES = ['wok', 'feast', 'order'];
 export function nightDef(n) {
-  return NIGHTS[Math.min(NIGHTS.length, Math.max(1, n)) - 1];
+  if (n <= NIGHTS.length) return NIGHTS[Math.max(1, n) - 1];
+  const e = n - NIGHTS.length; // endless depth: 1, 2, 3, …
+  const base = NIGHTS[NIGHTS.length - 1];
+  const roster = base.roster.map(([type, count], i) => [type, count + Math.floor((e + i) / 2)]);
+  return {
+    n,
+    resource: 'LAST BROTH',
+    name: `ENDLESS ${e}`,
+    boss: n % 3 === 0 ? ENDLESS_BOSSES[(n / 3) % 3] : null,
+    intro: 'Dawn came and went. The market burns on.',
+    roster,
+    spawnEvery: Math.max(0.6, base.spawnEvery - 0.04 * e),
+    maxAlive: Math.min(12, base.maxAlive + Math.floor(e / 3)),
+    speedScale: base.speedScale + 0.05 * e,
+  };
 }
 
 export function nightTotalSpirits(n) {

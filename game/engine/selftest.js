@@ -9,6 +9,7 @@ import { GameState } from '../core/state.js';
 import { Spirit } from '../core/spirits.js';
 import { Boss } from '../core/boss.js';
 import { ARENA } from '../core/player.js';
+import { nightDef, nightTotalSpirits } from '../content/nights.js';
 
 const DT = 1 / 60;
 const NO_EVENTS = {};
@@ -84,6 +85,41 @@ export function runSelfTests() {
       }
     }
     return true;
+  });
+
+  // 6. Perfect window: open at spawn, closed 120ms later, reopened by
+  //    a sharp direction change (chef teleports across the spirit).
+  check('perfect_window', () => {
+    const rng = new Rng(5);
+    const s = new Spirit('bao', 512, 320, rng, 1);
+    if (!(s.perfectT > 0)) return 'window closed at spawn';
+    const chefR = { x: 900, y: 320 };
+    for (let i = 0; i < 30; i++) s.update(DT, chefR, rng, NO_EVENTS, MODS);
+    if (s.perfectT > 0) return `window still open after 0.5s: ${s.perfectT}`;
+    const chefL = { x: 120, y: 320 };
+    let reopened = false;
+    for (let i = 0; i < 30 && !reopened; i++) {
+      s.update(DT, chefL, rng, NO_EVENTS, MODS);
+      if (s.perfectT > 0) reopened = true;
+    }
+    return reopened || 'direction flip never reopened the window';
+  });
+
+  // 7. Endless scaling: nights past 7 keep growing, and an endless run
+  //    that dies still banks the dawn win (pct 100, DAWN!).
+  check('endless_scaling', () => {
+    if (!(nightTotalSpirits(8) >= nightTotalSpirits(7))) return 'night 8 roster shrank';
+    if (!(nightDef(11).speedScale > nightDef(8).speedScale)) return 'speed stops scaling';
+    if (!(nightDef(9).boss)) return 'night 9 should carry a rotating boss';
+    const st = new GameState();
+    st.runActive = true;
+    st.endless = true;
+    st.night = 9;
+    st.nightsSurvived = 8;
+    st.finishRun(false);
+    const entry = st.recentRuns[0];
+    return (entry && entry.pct === 100 && entry.result === 'DAWN!')
+      || `entry=${JSON.stringify(entry)}`;
   });
 
   return results;

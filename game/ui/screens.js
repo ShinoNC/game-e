@@ -12,12 +12,14 @@ import { RECIPES } from '../content/recipes.js';
 import { bossDef } from '../content/bosses.js';
 import { NOODLE_DEFS, noodleById } from '../content/noodles-def.js';
 import { SPIRIT_TYPES } from '../content/spirits.js';
-import { Player } from '../core/player.js';
+import { Player, SKINS } from '../core/player.js';
+import { medalCount } from '../core/state.js';
 
 export const MENU_ITEMS = [
   { label: 'NEW RUN', key: 'N' },
   { label: 'CONTINUE', key: 'C' },
   { label: 'BOSS RUSH', key: 'B' },
+  { label: 'DAILY RUN', key: 'Y' },
   { label: 'CHALLENGES', key: 'G' },
   { label: 'GUIDE', key: 'R' },
   { label: 'STATS', key: 'T' },
@@ -25,9 +27,9 @@ export const MENU_ITEMS = [
   { label: 'HOW TO PLAY', key: 'H' },
 ];
 
-// Menu pills: x48–352, y320–524, eight pills of 22px with 4px gaps.
+// Menu pills: x48–352, y308–524, nine pills of 20px with 4px gaps.
 export function menuItemRect(i) {
-  return { x: 48, y: 320 + i * 26, w: 304, h: 22 };
+  return { x: 48, y: 308 + i * 24, w: 304, h: 20 };
 }
 
 // The title hero: the same Chef Bun sprite as gameplay, posed on the
@@ -41,6 +43,9 @@ heroChef.handX = 536;
 heroChef.handY = 370;
 heroChef.hurtT = 0;
 heroChef.iframes = 0;
+
+// the title hero wears the same medal skin as the gameplay chef
+export function setHeroSkin(skin) { heroChef.skin = skin; }
 
 function titleText(ctx, text, x, y, size, fill) {
   ctx.font = `${size}px BebasNeue, sans-serif`;
@@ -328,16 +333,16 @@ export function drawTitle(ctx, W, H, time, state) {
     if (selected) {
       ctx.fillStyle = disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream;
       ctx.beginPath();
-      ctx.moveTo(r.x + 11, r.y + 6);
-      ctx.lineTo(r.x + 11, r.y + 16);
-      ctx.lineTo(r.x + 19, r.y + 11);
+      ctx.moveTo(r.x + 11, r.y + 5);
+      ctx.lineTo(r.x + 11, r.y + 15);
+      ctx.lineTo(r.x + 19, r.y + 10);
       ctx.closePath();
       ctx.fill();
     }
     // a disabled CONTINUE says why, right on the pill
-    labelText(ctx, disabled ? `${item.label} — NO SAVE` : item.label, r.x + 28, r.y + 16, 18,
+    labelText(ctx, disabled ? `${item.label} — NO SAVE` : item.label, r.x + 28, r.y + 15, 16,
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream, 'left');
-    drawKeycap(ctx, r.x + r.w - 40, r.y + 1, item.key,
+    drawKeycap(ctx, r.x + r.w - 40, r.y, item.key,
       selected && !disabled ? 'rgba(0,0,0,0.30)' : '#1B1B3A',
       selected && !disabled ? PALETTE.cream : (disabled ? 'rgba(255,179,71,0.45)' : PALETTE.amber),
       disabled ? 'rgba(255,243,224,0.55)' : PALETTE.cream);
@@ -357,6 +362,11 @@ export function drawTitle(ctx, W, H, time, state) {
     outlinedText(ctx, num, x + 54, 566, 30, PALETTE.amber, 'center');
     labelText(ctx, tag, x + 54, 582, 16, PALETTE.cream, 'center');
   });
+  // medal unlocks on the title: current chef skin (cycle with [ ]) and
+  // the broth charm once 10 medals are banked across finished runs
+  const skin = SKINS[state.skinIdx || 0];
+  const charm = (state.lifeMedals || 0) >= 10;
+  labelText(ctx, `SKIN ${skin.name} [ ] · MEDALS ${state.lifeMedals || 0}/27${charm ? ' · BROTH CHARM +25' : ''}`, 976, 600, 14, PALETTE.jade, 'right');
   // control row
   let cx = 48;
   const controls = [['↑↓', 'CHOOSE'], ['ENTER', 'START'], ['N', 'NEW RUN'], ['M', 'MAP']];
@@ -409,10 +419,11 @@ export function drawHowTo(ctx, W, H) {
     ['1 – 4', "Swap noodle — wrong noodle can't catch, match the badge №"],
     ['SPACE', 'BROTH SPLASH — golden ring that slows and scalds'],
     ['SHIFT', 'Steam dash — brief invulnerability'],
-    ['ESC', 'Pause menu (progress is kept)'],
+    ['B / V', 'Mid-night shop: broth refill 100 · sharp noodle +1 DMG 250 (tips)'],
+    ['ESC', 'Pause menu — volume + mute inside (progress is kept)'],
   ];
   rows.forEach(([k, v], i) => {
-    const y = 134 + i * 40;
+    const y = 130 + i * 38;
     ctx.fillStyle = 'rgba(255,158,74,0.16)';
     ctx.beginPath();
     ctx.roundRect(150, y - 25, 724, 34, 8);
@@ -420,9 +431,9 @@ export function drawHowTo(ctx, W, H) {
     labelText(ctx, k, 170, y, 18, PALETTE.lanternHot, 'left');
     labelText(ctx, v, 340, y, 16, PALETTE.cream, 'left');
   });
-  labelText(ctx, 'Serve the target number of ghosts each night (see OBJECTIVES) — miss it and the night starts over.', W / 2, 492, 18, PALETTE.amber, 'center');
-  labelText(ctx, 'Survive 7 nights. Draft a recipe after each night. Bosses on nights 3, 5 and 7.', W / 2, 520, 19, PALETTE.spirit, 'center');
-  labelText(ctx, 'If a ghost touches you, a lantern goes out. Lose all three and the stall closes.', W / 2, 548, 17, PALETTE.cream, 'center');
+  labelText(ctx, 'Catch a ghost fresh off its spawn or a sharp turn for PERFECT ×1.5 score.', W / 2, 500, 18, PALETTE.amber, 'center');
+  labelText(ctx, 'Survive 7 nights, then ENDLESS MIDNIGHT. Draft a recipe after each night.', W / 2, 526, 19, PALETTE.spirit, 'center');
+  labelText(ctx, 'If a ghost touches you, a lantern goes out. Lose all three and the stall closes.', W / 2, 552, 17, PALETTE.cream, 'center');
   outlinedText(ctx, 'ENTER — back to title', W / 2, 604, 20, PALETTE.lanternHot, 'center', 4);
 }
 
@@ -477,13 +488,35 @@ export function drawGuide(ctx, W, H) {
   outlinedText(ctx, 'ENTER — back to title', W / 2, 604, 20, PALETTE.lanternHot, 'center', 4);
 }
 
+// Pause-screen audio controls: one volume bar + one mute button.
+// main.js hit-tests these same rects for clicks and ←/→/M keys.
+export function pauseVolumeRect(W) { return { x: W / 2 - 180, y: 428, w: 360, h: 16 }; }
+export function pauseMuteRect(W) { return { x: W / 2 - 90, y: 462, w: 180, h: 30 }; }
+
 export function drawPause(ctx, W, H, state) {
   ctx.fillStyle = 'rgba(2,4,16,0.72)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, 'PAUSED', W / 2, 240, 64, PALETTE.cream, 'center', 8);
   labelText(ctx, `NIGHT ${state.night} · ${nightDef(state.night).name} — your run is safe`, W / 2, 282, 20, PALETTE.spirit, 'center');
-  labelText(ctx, '[ESC] / [ENTER] — resume', W / 2, 340, 22, PALETTE.amber, 'center');
-  labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 378, 22, PALETTE.amber, 'center');
+  labelText(ctx, '[ESC] / [ENTER] — resume', W / 2, 330, 22, PALETTE.amber, 'center');
+  labelText(ctx, '[Q] — quit to title (CONTINUE resumes this run)', W / 2, 364, 22, PALETTE.amber, 'center');
+  // volume bar: click or ←/→ to set, [M] toggles mute
+  const vol = state.audioVolume ?? 1;
+  const muted = !!state.audioMuted;
+  labelText(ctx, muted ? 'VOLUME — MUTED' : `VOLUME ${Math.round(vol * 100)}%`, W / 2, 418, 17, PALETTE.cream, 'center');
+  const vr = pauseVolumeRect(W);
+  ctx.fillStyle = 'rgba(255,243,224,0.16)';
+  ctx.fillRect(vr.x, vr.y, vr.w, vr.h);
+  ctx.fillStyle = muted ? 'rgba(255,90,60,0.5)' : PALETTE.amber;
+  ctx.fillRect(vr.x, vr.y, vr.w * vol, vr.h);
+  ctx.strokeStyle = PALETTE.cream; ctx.lineWidth = 2;
+  ctx.strokeRect(vr.x, vr.y, vr.w, vr.h);
+  const mr = pauseMuteRect(W);
+  ctx.fillStyle = muted ? PALETTE.vermillion : '#0E1130';
+  ctx.beginPath(); ctx.roundRect(mr.x, mr.y, mr.w, mr.h, 7); ctx.fill();
+  ctx.strokeStyle = PALETTE.amber; ctx.lineWidth = 2; ctx.stroke();
+  labelText(ctx, muted ? '[M] UNMUTE' : '[M] MUTE', W / 2, mr.y + 21, 17, PALETTE.cream, 'center');
+  labelText(ctx, '← → volume · click the bar to set', W / 2, 522, 15, 'rgba(255,243,224,0.8)', 'center');
 }
 
 export function drawNightIntro(ctx, W, H, night, t, note = null) {
@@ -543,19 +576,8 @@ function gradeFor(score) {
   return 'D';
 }
 
-// 27 medals, each a plain condition over the run's own numbers — the
-// game-over header counts how many this run earned.
-const MEDALS = [
-  (s) => s.spiritsSlurped >= 1, (s) => s.spiritsSlurped >= 50, (s) => s.spiritsSlurped >= 100,
-  (s) => s.spiritsSlurped >= 250, (s) => s.spiritsSlurped >= 500, (s) => s.spiritsSlurped >= 1000,
-  (s) => s.bestChain >= 3, (s) => s.bestChain >= 8, (s) => s.bestChain >= 15, (s) => s.bestChain >= 25,
-  (s) => s.nightsSurvived >= 1, (s) => s.nightsSurvived >= 3, (s) => s.nightsSurvived >= 5, (s) => s.nightsSurvived >= 7,
-  (s) => s.ownedRecipes.length >= 1, (s) => s.ownedRecipes.length >= 3,
-  (s) => s.ownedRecipes.length >= 6, (s) => s.ownedRecipes.length >= 10,
-  (s) => (s.bossesBeaten || 0) >= 1, (s) => (s.bossesBeaten || 0) >= 2, (s) => (s.bossesBeaten || 0) >= 3,
-  (s) => s.score >= 10000, (s) => s.score >= 50000, (s) => s.score >= 100000, (s) => s.score >= 200000,
-  (s) => s.frenzies >= 1, (s) => s.frenzies >= 5,
-];
+// The 27 medal conditions live in core/state.js (medalCount) — the
+// game-over header counts this run's medals from that one source.
 
 export function drawGameOver(ctx, W, H, state, time) {
   ctx.fillStyle = 'rgba(2,4,16,0.85)';
@@ -574,7 +596,7 @@ export function drawGameOver(ctx, W, H, state, time) {
   const total = NIGHTS.length;
   const rush = state.mode === 'bossrush';
   const survived = rush ? 0 : state.nightsSurvived;
-  const pct = Math.round((survived / total) * 100);
+  const pct = Math.min(100, Math.round((survived / total) * 100)); // endless runs pass 7
   const px = W / 2 - 380, py = 252, pw = 760, ph = 78;
   panelChrome(ctx, px, py, pw, ph, PALETTE.amber, rush ? 'BOSS RUSH' : 'NIGHTS SURVIVED');
   const cellW = 72, gap = 8, cellsW = total * cellW + (total - 1) * gap;
@@ -595,7 +617,7 @@ export function drawGameOver(ctx, W, H, state, time) {
   const ss = String(Math.floor(state.runTime % 60)).padStart(2, '0');
   const stats = [
     // strip counts cleared nights; this box counts the night reached
-    ['REACHED', `N${state.night}/${total}`],
+    ['REACHED', state.night > total ? `N${state.night} ∞` : `N${state.night}/${total}`],
     ['BEST CHAIN', String(state.bestChain)],
     ['SLURPED', formatScore(state.spiritsSlurped)],
     ['RECIPES', `${state.ownedRecipes.length}/${RECIPES.length}`],
@@ -623,7 +645,7 @@ export function drawGameOver(ctx, W, H, state, time) {
     bars.push({ n: i + 1, v: Math.max(0, end - starts[i]) });
   }
   panelChrome(ctx, 132, 492, 400, 84, PALETTE.amber, 'SCORE BY NIGHT');
-  labelText(ctx, `MEDALS ${MEDALS.filter((m) => m(state)).length}/27`, 332, 516, 16, PALETTE.cream, 'center');
+  labelText(ctx, `MEDALS ${medalCount(state)}/27`, 332, 516, 16, PALETTE.cream, 'center');
   labelText(ctx, `= ${formatScore(state.score)}`, 518, 516, 16, PALETTE.amber, 'right');
   if (bars.length) {
     const maxV = Math.max(...bars.map((b) => b.v));
@@ -722,7 +744,15 @@ export function drawVictory(ctx, W, H, state, time) {
     labelText(ctx, k, x, 410, 14, PALETTE.lanternHot, 'center');
     outlinedText(ctx, v, x, 446, 34, PALETTE.cream, 'center', 4);
   });
-  if (Math.floor(time * 1.6) % 2 === 0) {
+  if (state.endless && state.runActive) {
+    // dawn is reached but the run is still alive: ENTER dives into
+    // ENDLESS MIDNIGHT (nights keep coming, score runs on), ESC banks
+    // the win and returns to title
+    if (Math.floor(time * 1.6) % 2 === 0) {
+      outlinedText(ctx, 'ENTER — ENDLESS MIDNIGHT ∞', W / 2, 530, 30, PALETTE.spirit, 'center', 5);
+    }
+    labelText(ctx, 'ESC — finish at dawn', W / 2, 566, 18, PALETTE.cream, 'center');
+  } else if (Math.floor(time * 1.6) % 2 === 0) {
     outlinedText(ctx, 'PRESS ENTER TO PLAY AGAIN', W / 2, 540, 30, PALETTE.spirit, 'center', 5);
   }
 }

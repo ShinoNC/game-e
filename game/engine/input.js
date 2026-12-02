@@ -14,15 +14,31 @@ export class Input {
     this.mouseReleased = false;
     this.rightPressed = false;
     this.holdTime = 0;
+    // letterbox view in CSS px, set by fitCanvas: the 1024×640 scene is
+    // scaled uniformly and centred, so client coords map through the
+    // same offset + scale the renderer uses (identity in shot mode)
+    this.viewScale = 1;
+    this.viewOffX = 0;
+    this.viewOffY = 0;
     this._bind();
+  }
+
+  setView(scale, offX, offY) {
+    this.viewScale = scale || 1;
+    this.viewOffX = offX || 0;
+    this.viewOffY = offY || 0;
   }
 
   _bind() {
     const c = this.canvas;
     const track = (e) => {
       const r = c.getBoundingClientRect();
-      this.mouseX = (e.clientX - r.left) * (1024 / r.width);
-      this.mouseY = (e.clientY - r.top) * (640 / r.height);
+      const x = (e.clientX - r.left - this.viewOffX) / this.viewScale;
+      const y = (e.clientY - r.top - this.viewOffY) / this.viewScale;
+      // clicks in the letterbox bars clamp to the scene edge — they can
+      // never land outside the logical arena
+      this.mouseX = Math.max(0, Math.min(1024, x));
+      this.mouseY = Math.max(0, Math.min(640, y));
     };
     window.addEventListener('keydown', (e) => {
       const k = e.key.toLowerCase();
