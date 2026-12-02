@@ -1,7 +1,8 @@
 // ui/dashboard.js — the minimal gameplay HUD: one thin top strip
 // (night · dawn timer · score · chain), a fever sliver, a boss ribbon,
-// contextual warnings, and one bottom band (noodle rack · hearts ·
-// broth · served · tips). Depth lives in the mechanics, not in a wall
+// contextual warnings, and one bottom band (noodle rack · broth ·
+// served · tips · hearts — lives counted in the bottom-right corner).
+// Depth lives in the mechanics, not in a wall
 // of numbers: secondary stats (goals, rerolls, set progress, cookbook)
 // live on the draft / pause / game-over screens where they belong.
 // TAB toggles to the alternate HUD in hud.js.
@@ -64,6 +65,7 @@ export function drawDashboard(ctx, view, time) {
   const anger = Math.min(100, scoring.chain * 5 + alive.length * 2 + (boss ? 6 : 0));
   const chiliNear = nearestThreat(alive, player, 'chili');
   const bruteNear = nearestThreat(alive, player, 'brute');
+  const teapotNear = nearestThreat(alive, player, 'teapot');
 
   // ---- top strip: night · dawn · score · chain -------------------
   ctx.fillStyle = 'rgba(8,6,18,0.92)';
@@ -72,14 +74,14 @@ export function drawDashboard(ctx, view, time) {
   ctx.fillRect(0, 46, W, 2);
   const nightText = `NIGHT ${state.night}/7 · ${nd.name}`;
   outlinedText(ctx, nightText, 16, 34, 22, PALETTE.cream, 'left');
-  // dawn countdown carries the wordmark so every shot is branded; its
-  // x follows the measured night label so the 24px timer never collides
+  // dawn countdown; its x follows the measured night label so the 24px
+  // timer never collides. No wordmark here — at 13px it was under the
+  // readability floor, and the title / draft / game-over screens carry
+  // the MIDNIGHT SLURP branding at full size.
   const dawnText = `DAWN IN ${state.dawnIn()}`;
   ctx.font = '22px BebasNeue, sans-serif';
   const dawnX = 16 + ctx.measureText(nightText).width + 16;
   labelText(ctx, dawnText, dawnX, 34, 24, PALETTE.jade, 'left');
-  ctx.font = '700 24px Baloo2, sans-serif';
-  labelText(ctx, ' · MIDNIGHT SLURP', dawnX + ctx.measureText(dawnText).width, 31, 13, PALETTE.cream, 'left');
   // score, big and centred on its own anchor
   ctx.font = '28px BebasNeue, sans-serif';
   const scoreText = formatScore(state.score);
@@ -150,7 +152,7 @@ export function drawDashboard(ctx, view, time) {
   const warn = chiliNear ? '⚠ CHILI DEMON INBOUND'
     : anger > 70 ? '⚠ THE MARKET IS SWARMING' : null;
   if (warn) {
-    ctx.font = '700 24px Baloo2, sans-serif';
+    ctx.font = '700 20px Baloo2, sans-serif';
     const tw = ctx.measureText(warn).width + 36;
     const cx = (W - tw) / 2;
     ctx.fillStyle = PALETTE.vermillion;
@@ -166,6 +168,8 @@ export function drawDashboard(ctx, view, time) {
   // ---- contextual warnings: edge arrows + dash recharge -----------
   if (chiliNear) edgeArrow(ctx, player, chiliNear.s, PALETTE.feverRed, time);
   if (bruteNear) edgeArrow(ctx, player, bruteNear.s, PALETTE.vermillion, time);
+  // the teapot shoots from range — amber caution, not red danger
+  if (teapotNear) edgeArrow(ctx, player, teapotNear.s, PALETTE.amber, time);
   // stamina only speaks while the dash is recharging: a small bar
   // under the chef's feet, gone the moment the dash is ready again
   if (player.dashCd > 0) {
@@ -196,7 +200,9 @@ export function drawDashboard(ctx, view, time) {
     ctx.fillText(tip, qx + 14, qy + 37);
   }
 
-  // ---- bottom band: noodle rack · hearts · broth · served · tips --
+  // ---- bottom band: noodle rack · broth · served · tips · hearts --
+  // hearts sit in the bottom-right corner (lives counted in a corner),
+  // lanterns + HP bar together at the band's right edge
   panelChrome(ctx, 16, 540, 992, 72, PALETTE.amber);
   ctx.strokeStyle = 'rgba(255,243,224,0.18)';
   ctx.lineWidth = 1.5;
@@ -216,34 +222,35 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, `${i + 1} ${n.name}`, x + 52, y + 18, 14, active ? '#14142B' : PALETTE.cream, 'center');
     labelText(ctx, n.tag, x + 52, y + 32, 10, active ? '#14142B' : n.glow, 'center');
   });
-  // hearts: lantern lives + the current lantern's health bar
-  labelText(ctx, 'HEARTS', 484, 560, 13, PALETTE.amber, 'left');
+  // broth: the splash resource
+  labelText(ctx, 'BROTH', 484, 560, 13, PALETTE.amber, 'left');
+  labelText(ctx, `${Math.round(broth.frac * 100)}%`, 616, 560, 13, PALETTE.broth, 'right');
+  barMeter(ctx, 484, 572, 132, 14, broth.frac, broth.canSplash ? PALETTE.broth : '#8A6A3A');
+  labelText(ctx, broth.canSplash ? 'SPACE — SPLASH READY' : 'SPACE — CHARGING', 484, 604, 11, PALETTE.cream, 'left');
+  // served: the night's goal, one big number
+  const served = state.servedThisNight;
+  const serveTarget = state.serveTarget;
+  labelText(ctx, 'SERVED', 640, 560, 13, PALETTE.amber, 'left');
+  const servedText = serveTarget > 0 ? `${served}/${serveTarget}` : `${served}`;
+  outlinedText(ctx, servedText, 640, 596, 30, serveTarget > 0 && served >= serveTarget ? PALETTE.jade : PALETTE.cream, 'left');
+  if (serveTarget > 0 && served >= serveTarget) {
+    ctx.font = '30px BebasNeue, sans-serif';
+    labelText(ctx, '✓', 640 + ctx.measureText(servedText).width + 6, 594, 22, PALETTE.jade, 'left');
+  }
+  // tips: the money
+  labelText(ctx, 'TIPS', 784, 560, 13, PALETTE.amber, 'left');
+  outlinedText(ctx, formatScore(state.tips), 784, 596, 30, PALETTE.amber, 'left');
+  // hearts: lantern lives counted in the corner + the current
+  // lantern's health bar under them
+  labelText(ctx, `HEARTS ×${state.lives}`, 900, 560, 13, PALETTE.amber, 'left');
   for (let i = 0; i < Math.min(4, Math.max(3, state.lives)); i++) {
-    drawLanternLife(ctx, 500 + i * 30, 580, i < state.lives);
+    drawLanternLife(ctx, 912 + i * 24, 580, i < state.lives);
   }
   const hpFrac = Math.max(0, Math.min(1, player.hp / 100));
   ctx.save();
   if (hpFrac < 0.35) ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 8);
-  barMeter(ctx, 484, 596, 132, 9, hpFrac, PALETTE.vermillion);
+  barMeter(ctx, 900, 596, 96, 9, hpFrac, PALETTE.vermillion);
   ctx.restore();
-  // broth: the splash resource
-  labelText(ctx, 'BROTH', 640, 560, 13, PALETTE.amber, 'left');
-  labelText(ctx, `${Math.round(broth.frac * 100)}%`, 760, 560, 13, PALETTE.broth, 'right');
-  barMeter(ctx, 640, 572, 120, 14, broth.frac, broth.canSplash ? PALETTE.broth : '#8A6A3A');
-  labelText(ctx, broth.canSplash ? 'SPACE — SPLASH READY' : 'SPACE — CHARGING', 640, 604, 11, PALETTE.cream, 'left');
-  // served: the night's goal, one big number
-  const served = state.servedThisNight;
-  const serveTarget = state.serveTarget;
-  labelText(ctx, 'SERVED', 784, 560, 13, PALETTE.amber, 'left');
-  const servedText = serveTarget > 0 ? `${served}/${serveTarget}` : `${served}`;
-  outlinedText(ctx, servedText, 784, 596, 30, serveTarget > 0 && served >= serveTarget ? PALETTE.jade : PALETTE.cream, 'left');
-  if (serveTarget > 0 && served >= serveTarget) {
-    ctx.font = '30px BebasNeue, sans-serif';
-    labelText(ctx, '✓', 784 + ctx.measureText(servedText).width + 6, 594, 22, PALETTE.jade, 'left');
-  }
-  // tips: the money
-  labelText(ctx, 'TIPS', 900, 560, 13, PALETTE.amber, 'left');
-  outlinedText(ctx, formatScore(state.tips), 900, 596, 30, PALETTE.amber, 'left');
 
   // hint strip (0,614,1024,26): one merged hint line — counter rule +
   // panel keys. A resisted whip lights it up in the counter noodle's
