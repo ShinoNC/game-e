@@ -69,15 +69,17 @@ export function drawDashboard(ctx, view, time) {
   const panels = [
     { x: 16, title: 'VITALS', accent: PALETTE.jade, rows: [
       ['HEARTS', `${Math.round(hearts * 100)}%`, hearts, PALETTE.vermillion],
-      ['BROTH', `${Math.round(broth.value)}%`, broth.value / 100, PALETTE.broth],
+      ['BROTH', `${Math.round(broth.frac * 100)}%`, broth.frac, PALETTE.broth],
       ['STAMINA', `${Math.round(stamina * 100)}%`, stamina, PALETTE.jade],
       ['LASSO', `${Math.round(lasso * 100)}%`, lasso, PALETTE.amber],
     ] },
     { x: 268, title: 'OBJECTIVES', accent: PALETTE.amber, rows: [
       ['GOALS', `${goals}/4`, null, PALETTE.amber],
-      ['SERVED', serveTarget > 0 ? `${served}/${serveTarget}${served >= serveTarget ? ' ✓' : ''}` : `${served}`, serveTarget > 0 ? served / serveTarget : 0, PALETTE.amber],
-      ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
       ['CHAIN', `×${scoring.chain}`, null, PALETTE.jade],
+      // SERVED sits in the bottom row so an over-target "+N BONUS" line
+      // fits under the value; the value itself never exceeds the target
+      ['SERVED', serveTarget > 0 ? `${Math.min(served, serveTarget)}/${serveTarget}${served >= serveTarget ? ' ✓' : ''}` : `${served}`, serveTarget > 0 ? served / serveTarget : 0, PALETTE.amber],
+      ['STALLS', `${state.lives}/3`, null, PALETTE.amber],
     ] },
     { x: 520, title: 'SYSTEM', accent: PALETTE.jade, rows: [
       ['MULT', `×${scoring.multiplier}`, null, PALETTE.vermillion],
@@ -103,7 +105,14 @@ export function drawDashboard(ctx, view, time) {
       const rx = p.x + 12 + col * 110, ry = 100 + rowI * 20;
       labelText(ctx, label, rx, ry, 13, 'rgba(255,243,224,0.75)', 'left');
       labelText(ctx, value, rx + 102, ry, 15, color, 'right');
-      if (frac !== null) barMeter(ctx, rx + 58, ry + 4, 44, 4, frac, color);
+      const servedBonus = label === 'SERVED' && serveTarget > 0 && served > serveTarget;
+      if (servedBonus) {
+        // over-target serves read as a bonus under the value, not as a
+        // broken fraction; the progress meter is full, so it gives way
+        labelText(ctx, `+${served - serveTarget} BONUS`, rx + 102, ry + 12, 10, PALETTE.amber, 'right');
+      } else if (frac !== null) {
+        barMeter(ctx, rx + 58, ry + 4, 44, 4, frac, color);
+      }
     });
   }
 
@@ -216,7 +225,7 @@ export function drawDashboard(ctx, view, time) {
   });
   labelText(ctx, 'METERS', 592, 480, 13, PALETTE.amber, 'left');
   labelText(ctx, 'BROTH', 592, 502, 13, PALETTE.cream, 'left');
-  barMeter(ctx, 648, 492, 120, 10, broth.value / 100, PALETTE.broth);
+  barMeter(ctx, 648, 492, 120, 10, broth.frac, PALETTE.broth);
   labelText(ctx, 'FEVER', 592, 522, 13, PALETTE.cream, 'left');
   barMeter(ctx, 648, 512, 120, 10, scoring.feverFrac, PALETTE.feverRed);
   labelText(ctx, 'COOKBOOK', 784, 480, 13, PALETTE.amber, 'left');
@@ -247,6 +256,15 @@ export function drawDashboard(ctx, view, time) {
     labelText(ctx, k, x + 54, 582, 16, PALETTE.cream, 'center');
     labelText(ctx, v, x + 54, 604, 15, PALETTE.jade, 'center');
   });
-  labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2, 626, 14, 'rgba(255,243,224,0.7)', 'center');
+  // the one counter hint: badge numbers on spirits are NOODLE RACK keys.
+  // A resisted whip lights it up in the counter noodle's colour.
+  const hintHot = state.counterHintT > 0;
+  ctx.font = '700 14px SlurpVN, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.85)';
+  if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
+  ctx.fillText('①–④ = mì khắc chế — switch with 1–4', 24, 626);
+  ctx.shadowBlur = 0;
+  labelText(ctx, 'TAB — dashboard · M — map · ESC — pause', W / 2 + 60, 626, 14, 'rgba(255,243,224,0.7)', 'center');
   labelText(ctx, `SEED ${state.seed ?? 20261202}`, W - 16, 626, 13, 'rgba(255,179,71,0.85)', 'right');
 }

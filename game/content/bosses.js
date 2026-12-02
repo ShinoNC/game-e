@@ -6,9 +6,9 @@ export const BOSS_PHASES = {
     id: 'wok', name: 'THE RAVENOUS WOK', night: 3, hp: 60, radius: 58,
     color: '#E8A838', score: 5000,
     phases: [
-      { name: 'FIRST SIZZLE', until: 0.66, speed: 46, attack: 'chomp', summon: null },
-      { name: 'GREASE FIRE', until: 0.33, speed: 62, attack: 'spitfire', summon: 'serpent' },
-      { name: 'EMPTY PAN', until: 0, speed: 80, attack: 'devour', summon: 'bao' },
+      { name: 'FIRST SIZZLE', until: 0.66, speed: 40, attack: 'chomp', summon: null },
+      { name: 'GREASE FIRE', until: 0.33, speed: 54, attack: 'spitfire', summon: 'serpent' },
+      { name: 'EMPTY PAN', until: 0, speed: 70, attack: 'devour', summon: 'bao' },
     ],
     desc: 'A wok that eats minions and spits them back burning.',
     tip: 'That wok eats its own minions — starve it, then strike!',

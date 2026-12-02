@@ -40,7 +40,12 @@ export class GameState {
     this.lastFinishedEntry = null; // recentRuns entry added by the latest finishRun
     this.info = null;
     this.dashboard = true;
+    // counter-hint flash: set when a whip resists (wrong noodle), the
+    // HUD hint line lights up in the counter noodle's colour while > 0
+    this.counterHintT = 0;
+    this.counterHintColor = '#FFD166';
     this.nightStart = null; // snapshot for [R] retry-night
+    this.nightStartScores = []; // score at each night's start — chart source
     this.resetRun();
   }
 
@@ -63,6 +68,7 @@ export class GameState {
     this.frenzies = 0; // MIDNIGHT FRENZY activations this run
     this.whips = 0; // whip swings this run
     this.nightScores = []; // score banked per cleared night (SCORE BY NIGHT chart)
+    this.nightStartScores = []; // score when each night began (chart bars derive from these)
     this.slurpedTypes = []; // spirit type ids KO'd this run (SPIRITS SLURPED row)
     this.nightsSurvived = 0;
     this.ownedRecipes = [];
@@ -99,18 +105,17 @@ export class GameState {
       frenzies: this.frenzies,
       whips: this.whips,
       nightScores: [...this.nightScores],
+      nightStartScores: [...this.nightStartScores],
       slurpedTypes: [...this.slurpedTypes],
       mode: this.mode,
       nightsSurvived: this.nightsSurvived,
       koCount: this.koCount,
       ownedRecipes: [...this.ownedRecipes],
       setsDone: [...(this.setsDone || [])],
+      draftChoices: [...(this.draftChoices || [])],
+      rerollsLeft: this.rerollsLeft,
       mods: { ...this.mods },
       armorReady: this.armorReady,
-      runTime: this.runTime,
-      lifeSlurped: this.lifeSlurped,
-      lifeBestChain: this.lifeBestChain,
-      lifeTips: this.lifeTips,
     };
   }
 
@@ -130,20 +135,19 @@ export class GameState {
     this.frenzies = s.frenzies ?? 0;
     this.whips = s.whips ?? 0;
     this.nightScores = [...(s.nightScores ?? [])];
+    this.nightStartScores = [...(s.nightStartScores ?? [])];
     this.slurpedTypes = [...(s.slurpedTypes ?? [])];
     this.mode = s.mode ?? this.mode;
     this.nightsSurvived = s.nightsSurvived;
     this.koCount = s.koCount;
     this.ownedRecipes = [...s.ownedRecipes];
     this.setsDone = [...s.setsDone];
+    this.draftChoices = [...(s.draftChoices ?? [])];
+    this.rerollsLeft = s.rerollsLeft ?? this.rerollsLeft;
     this.mods = { ...s.mods };
     this.armorReady = s.armorReady;
-    this.runTime = s.runTime;
-    // lifetime counters rewind with the night too, so a retried night
-    // never double-counts its slurps, chains or tips
-    this.lifeSlurped = s.lifeSlurped ?? this.lifeSlurped;
-    this.lifeBestChain = s.lifeBestChain ?? this.lifeBestChain;
-    this.lifeTips = s.lifeTips ?? this.lifeTips;
+    // runTime and the lifetime counters (lifeSlurped / lifeBestChain /
+    // lifeTips) never rewind: TIME is real play time, lifetime is lifetime.
     this.bossDone = false;
     return true;
   }
@@ -182,10 +186,12 @@ export class GameState {
   finishRun(won) {
     if (!this.runActive) return; // one entry per run, never two
     // Progress counts nights actually cleared (boss rush clears none of
-    // nights 1–2 by jumping to the night-3 boss).
+    // nights 1–2 by jumping to the night-3 boss). One formula everywhere:
+    // cleared/7 — the same number the game-over strip prints. A loss can
+    // never read 100%: only DAWN! earns that.
     const pct = won ? 100
-      : this.mode === 'bossrush' ? Math.round((this.bossesBeaten / 3) * 100)
-      : Math.min(99, Math.round((this.nightsSurvived / 7) * 100) + (this.night > this.nightsSurvived ? 7 : 0));
+      : this.mode === 'bossrush' ? Math.min(99, Math.round((this.bossesBeaten / 3) * 100))
+      : Math.min(99, Math.round((this.nightsSurvived / 7) * 100));
     const mm = String(Math.floor(this.runTime / 60)).padStart(2, '0');
     const ss = String(Math.floor(this.runTime % 60)).padStart(2, '0');
     const entry = { pct: Math.min(100, pct), result: won ? 'DAWN!' : 'GAME OVER', score: this.score, time: `${mm}:${ss}`, night: this.night };
@@ -205,5 +211,8 @@ export class GameState {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  tick(dt) { this.screenT += dt; }
+  tick(dt) {
+    this.screenT += dt;
+    if (this.counterHintT > 0) this.counterHintT -= dt;
+  }
 }

@@ -22,6 +22,7 @@ export class Boss {
     this.state = 'free';
     this.gravityFlip = false;
     this.chargeState = 'stalk';
+    this.koed = false;
     this.chargeT = 0;
     this.chargeVX = 0; this.chargeVY = 0;
   }
@@ -68,22 +69,26 @@ export class Boss {
 
     this.attackT -= dt;
     if (this.attackT <= 0) {
-      this.attackT = rng.range(1.6, 2.6);
+      this.attackT = rng.range(2.2, 3.2);
       if (ph.attack === 'spitfire' || ph.attack === 'chomp') events.onBossSpit?.(this, ux, uy);
       if (ph.attack === 'devour') events.onBossDevour?.(this);
       if (ph.attack === 'leftovers') events.onBossLeftovers?.(this);
     }
     this.summonT -= dt;
     if (ph.summon && this.summonT <= 0) {
-      this.summonT = rng.range(3.4, 5);
+      this.summonT = rng.range(4.2, 6);
       events.onBossSummon?.(this, ph.summon);
     }
   }
 
   damage(amount, mods, events) {
+    if (this.koed) return; // onBossKO fires exactly once, however many hits land together
     this.hp -= amount * mods.bossDamage;
     this.hitFlash = 0.14;
-    if (this.hp <= 0) events.onBossKO?.(this);
+    if (this.hp <= 0) {
+      this.koed = true;
+      events.onBossKO?.(this);
+    }
   }
 
   draw(ctx, time) {

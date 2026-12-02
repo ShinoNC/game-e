@@ -50,8 +50,11 @@ export class NoodleLasso {
     this.resetRope(handX, handY);
     this.tipX = handX;
     this.tipY = handY;
-    this.tipVX = ((gx - handX) / d) * this.def.throwSpeed;
-    this.tipVY = ((gy - handY) / d) * this.def.throwSpeed;
+    // velocity aims at the clamped goal, so a long throw flies at full
+    // throwSpeed instead of slowing with target distance
+    const gd = dist(handX, handY, gx, gy) || 1;
+    this.tipVX = ((gx - handX) / gd) * this.def.throwSpeed;
+    this.tipVY = ((gy - handY) / gd) * this.def.throwSpeed;
     this.goalX = gx;
     this.goalY = gy;
     this.flyT = 0;

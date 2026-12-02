@@ -26,7 +26,9 @@ export class BrothMeter {
     return true;
   }
 
-  update(dt, chefX, chefY, spirits, events) {
+  update(dt, chefX, chefY, spirits, events, mods) {
+    // GOLDEN BROTH / BROTH SET grow the meter itself (mods.brothMax)
+    this.max = 100 * (mods?.brothMax || 1);
     this.value = Math.min(this.max, this.value + dt * 2.2);
     if (this.splashT <= 0) return;
     this.splashT -= dt;

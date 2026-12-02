@@ -1,8 +1,9 @@
 // content/spirits.js — the nine hungry spirits of the night market.
 // Each type is one behaviour: speed, bulk, score value and its trick.
 // Every spirit is weak to exactly one noodle (weakTo): the counter noodle
-// deals full whip damage, any other noodle deals one less (min 0, shown
-// as RESIST). Fast spirits are hard to catch without SOMEN; the slippery
+// deals full whip damage, any other noodle deals one less (min 0; the
+// spirit shudders and its counter badge pulses). Fast spirits are hard
+// to catch without SOMEN; the slippery
 // Soda Spirit slides off every noodle except RAMEN's curls.
 
 export const SPIRIT_TYPES = {

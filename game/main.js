@@ -18,7 +18,7 @@ import { Boss } from './core/boss.js';
 import { NOODLE_DEFS } from './content/noodles-def.js';
 import { nightDef, nightTotalSpirits } from './content/nights.js';
 import { bossDef } from './content/bosses.js';
-import { draftThree, recipeById } from './content/recipes.js';
+import { draftThree, recipeById, RECIPE_SETS } from './content/recipes.js';
 import { Market } from './world/market.js';
 import { LanternStrings } from './world/lanterns.js';
 import { FloorStains } from './world/stains.js';
@@ -76,6 +76,7 @@ const state = new GameState();
 state.seed = SEED; // shown in the control bars (SEED 20261202)
 setDashboardArena(state.dashboard);
 const player = new Player();
+player.drawScale = 1.3; // gameplay chef reads at hero size (~120px)
 const scoring = new Scoring();
 const broth = new BrothMeter();
 const feel = new Feel();
@@ -108,6 +109,9 @@ function announce(msg) { if (statusEl) statusEl.textContent = msg; }
 function startNight(n) {
   state.night = n;
   state.nightTime = 0;
+  // the chart's single source: score as this night begins (retry of the
+  // same night re-records the same restored value)
+  state.nightStartScores[n - 1] = state.score;
   state.runActive = true;
   player.hp = 100;
   state.servedThisNight = 0;
@@ -187,6 +191,8 @@ function nightCleared() {
   }
   state.draftChoices = draftThree(rng, state.ownedRecipes);
   state.rerollsLeft = 1;
+  // no combat floater ("+30 TIPS" and friends) leaks onto the draft screen
+  feel.clear();
   state.go(SCREENS.DRAFT);
   announce('Choose a recipe');
 }
@@ -328,21 +334,31 @@ const events = {
 
 function damageSpirit(s, amount, source, noodleId) {
   if (s.hp <= 0) return;
-  s.damage(amount, events, source, noodleId);
+  const landed = s.damage(amount, events, source, noodleId);
+  // every landed hit shows its number — a resisted whip reads 2 where the
+  // counter reads 3, so the wrong noodle is visible without a text label
+  if (landed && amount > 0) {
+    feel.floater(s.x, s.y - s.radius - 44, `-${amount}`, '#FFF3E0', 14);
+  }
 }
 
 // Counter rule, shared by every whip strike — the held spirit being
 // slammed around AND the free spirits it sweeps through: the spirit's
 // weakTo noodle deals full whip damage; any other noodle deals one
-// less (min 0) and the RESIST is always shown, so the player learns
-// to switch noodles instead of wondering why nothing died.
+// less (min 0). A resisted hit never prints text over the fight: the
+// spirit shudders, its counter badge pulses, sparks fly in the counter
+// noodle's colour and the HUD counter hint lights up — the badge
+// number (NOODLE RACK 1–4) already says which noodle to switch to.
 function applyWhipDamage(s) {
   let dmg = noodle.def.whipDamage + state.mods.whipDamage;
   if (s.def.weakTo && s.def.weakTo !== noodle.def.id) {
     dmg = Math.max(0, dmg - 1);
     const counter = NOODLE_DEFS.find((n) => n.id === s.def.weakTo);
-    feel.floater(s.x, s.y - 34, `RESIST! USE ${counter.name}`, counter.glow, 17);
+    s.resistT = 0.35;
+    s.hitFlash = Math.max(s.hitFlash, 0.2);
     particles.sparks(s.x, s.y, 5, rng, counter.glow);
+    state.counterHintT = 1.4;
+    state.counterHintColor = counter.glow;
   }
   if (dmg > 0) damageSpirit(s, dmg, 'whip', noodle.def.id);
 }
@@ -409,7 +425,12 @@ function updatePlaying(dt, demo = false) {
   const right = input.takeRightPressed();
   if (released && noodle.holding && input.holdTime > 0.22) {
     const slung = noodle.sling(player.x, player.y, input.mouseX, input.mouseY, mods);
-    if (slung.length) audio.sling();
+    if (slung.length) {
+      audio.sling();
+      // a sling reads different from a whip: burst + shake at release
+      particles.sparks(player.handX, player.handY, 10, rng, '#FFD166');
+      feel.addShake(2);
+    }
   }
   if (right) {
     if (noodle.holding && noodle.mode !== 'whipping') {
@@ -440,6 +461,9 @@ function updatePlaying(dt, demo = false) {
         best.y += (ty - best.y) * pull;
         particles.sparks(best.x, best.y, 8, rng, '#FFD166');
         feel.floater(best.x, best.y - 32, 'REELED!', '#FFD166', 16);
+      } else {
+        // reel with nothing in range says so instead of doing nothing
+        feel.floater(player.x, player.y - 48, 'REEL — NO GHOST IN RANGE', '#FF9E4A', 14);
       }
     }
   }
@@ -449,7 +473,7 @@ function updatePlaying(dt, demo = false) {
     feel.addShake(3);
   }
   noodle.update(dt, player.handX, player.handY, player.x, player.y, spirits, mods, events);
-  broth.update(dt, player.x, player.y, spirits, events);
+  broth.update(dt, player.x, player.y, spirits, events, mods);
   scoring.update(dt);
 
   // --- spawning
@@ -528,10 +552,10 @@ function updatePlaying(dt, demo = false) {
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     if (p.life <= 0) { projectiles.splice(i, 1); continue; }
-    if (!p.ground && !player.invulnerable && dist(p.x, p.y, player.x, player.y) < p.r + player.radius) {
+    if (!demo && !p.ground && !player.invulnerable && dist(p.x, p.y, player.x, player.y) < p.r + player.radius) {
       hurtPlayer(p.kind === 'fire' ? 'burned by fire' : 'hit by steam');
       projectiles.splice(i, 1);
-    } else if (p.ground && !player.invulnerable && dist(p.x, p.y, player.x, player.y) < p.r + player.radius * 0.7) {
+    } else if (!demo && p.ground && !player.invulnerable && dist(p.x, p.y, player.x, player.y) < p.r + player.radius * 0.7) {
       hurtPlayer('stood in the burning trail');
     }
   }
@@ -600,7 +624,8 @@ function hurtPlayer(reason) {
     return;
   }
   if (state.mods.slowmo) feel.slowMo(0.35, 1);
-  player.hp -= 22;
+  // early nights hit softer — night 1 teaches, it does not execute
+  player.hp -= state.night <= 1 ? 14 : state.night === 2 ? 18 : 22;
   if (player.hp <= 0) {
     state.lives -= 1;
     player.hp = 100;
@@ -804,7 +829,7 @@ function stageShot(name) {
     slung2.vx = 460; slung2.vy = 90; slung2.slungT = 0.8; slung2.spin = 14;
     slung2.bornT = 2;
     spirits.push(slung2);
-    feel.floater(720, 218, '+2,400', '#FFC24A', 28);
+    feel.floater(720, 210, '+2,400', '#FFC24A', 28);
     const chili = new Spirit('chili', 950, 320, rng, 1.1);
     chili.radius = 50; // 100px demon at the right edge
     chili.bornT = 2;
@@ -831,6 +856,9 @@ function stageShot(name) {
     stageRun();
     // mid-night-5 score for the gameplay shot (the run ends at 128,450)
     state.score = 106700;
+    // the draft pick before this night was GOLDEN BROTH (RARE, 380):
+    // the tin reads 2,340 in the draft shot, 1,960 once it is bought
+    state.tips = 1960;
     scoring.chain = 10;
     scoring.multiplier = 8;
     scoring.lastMilestone = 'SPIRIT PINBALL';
@@ -852,15 +880,16 @@ function stageShot(name) {
     state.menuSel = 0; // NEW RUN
     state.bestScore = 96200;
     // one staged run through all four shots: a run in progress at
-    // night 5 (5 lanterns lit), three finished runs pinned behind it
+    // night 5, three finished runs pinned behind it — run 2 reached
+    // night 7 at dawn, so all seven title lanterns burn (last one jade)
     state.runActive = true;
     state.night = 5;
     state.nightsSurvived = 4;
     // staged bookkeeping for the title shot only — real play starts empty
     state.recentRuns = [
-      { pct: 29, result: 'GAME OVER', score: 41120, time: '05:12', night: 2 },
+      { pct: 14, result: 'GAME OVER', score: 41120, time: '05:12', night: 2 },
       { pct: 100, result: 'DAWN!', score: 96200, time: '18:52', night: 7 },
-      { pct: 57, result: 'GAME OVER', score: 86400, time: '09:37', night: 4 },
+      { pct: 43, result: 'GAME OVER', score: 86400, time: '09:37', night: 4 },
     ];
     // seed the attract demo behind the title
     spawnQueue = ['bao', 'serpent', 'wisp', 'mochi', 'serpent', 'bao'];
@@ -913,8 +942,10 @@ function stageShot(name) {
     state.runTips = 12340;
     state.frenzies = 4;
     state.whips = 418;
-    // SCORE BY NIGHT: four banked nights + night 5's partial = 128,450
+    // SCORE BY NIGHT: four banked nights + night 5's partial = 128,450.
+    // The chart derives bars from night-start scores (cumulative starts).
     state.nightScores = [12100, 18400, 24900, 31200];
+    state.nightStartScores = [0, 12100, 30500, 55400, 86600];
     state.slurpedTypes = ['bao', 'serpent', 'wisp', 'mochi', 'teapot', 'chili'];
     state.runTime = 761; // 12:41
     state.nightTime = 19;
@@ -1077,6 +1108,15 @@ function step(dt) {
         bestChain: state.bestChain, koCount: state.koCount, broth: broth.value,
         chain: scoring.chain, mult: scoring.multiplier,
         lifeSlurped: state.lifeSlurped, lifeBestChain: state.lifeBestChain, lifeTips: state.lifeTips,
+        // the demo fights the real run's leftover spirits and boss — it
+        // must never cost a life, end the run, bank a night or change
+        // the screen, or CONTINUE dies and phantom runs appear
+        lives: state.lives, hp: player.hp, runActive: state.runActive,
+        recentRuns: [...state.recentRuns], bestScore: state.bestScore,
+        lastFinishedEntry: state.lastFinishedEntry,
+        nightsSurvived: state.nightsSurvived, bossesBeaten: state.bossesBeaten,
+        nightScores: [...state.nightScores], nightStartScores: [...state.nightStartScores],
+        serveTarget: state.serveTarget, screen: state.screen, boss,
       };
       autopilot(sdt);
       updatePlaying(sdt, true);
@@ -1090,6 +1130,12 @@ function step(dt) {
       scoring.chain = book.chain; scoring.multiplier = book.mult;
       state.lifeSlurped = book.lifeSlurped; state.lifeBestChain = book.lifeBestChain;
       state.lifeTips = book.lifeTips;
+      state.lives = book.lives; player.hp = book.hp; state.runActive = book.runActive;
+      state.recentRuns = book.recentRuns; state.bestScore = book.bestScore;
+      state.lastFinishedEntry = book.lastFinishedEntry;
+      state.nightsSurvived = book.nightsSurvived; state.bossesBeaten = book.bossesBeaten;
+      state.nightScores = book.nightScores; state.nightStartScores = book.nightStartScores;
+      state.serveTarget = book.serveTarget; state.screen = book.screen; boss = book.boss;
       break;
     }
     case SCREENS.HOWTO:
@@ -1177,9 +1223,20 @@ function step(dt) {
           break;
         }
         state.tips -= choice.cost;
+        const setsBefore = new Set(state.setsDone || []);
         state.applyRecipe(choice);
         audio.fanfare();
         startNight(state.night + 1);
+        // a set milestone reached by this pick announces itself on the
+        // next night's intro (startNight clears floaters, so announce after)
+        for (const id of state.setsDone || []) {
+          if (setsBefore.has(id)) continue;
+          const set = RECIPE_SETS.find((x) => id === `${x.id}2` || id === `${x.id}3`);
+          if (set) {
+            const three = id.endsWith('3');
+            feel.floater(W / 2, 210, `SET BONUS — ${set.name} ${three ? '3PC' : '2PC'}: ${three ? set.bonus : set.bonus2}`, '#FFD166', 22);
+          }
+        }
       }
       break;
     }

@@ -5,20 +5,20 @@ export const NIGHTS = [
   {
     n: 1, resource: 'LANTERN OIL', name: 'LANTERN ROW', boss: null,
     intro: 'The first lanterns light. Hungry things drift in.',
-    roster: [['bao', 6], ['serpent', 4]],
-    spawnEvery: 2.2, maxAlive: 4, speedScale: 0.85,
+    roster: [['bao', 5], ['serpent', 3]],
+    spawnEvery: 2.8, maxAlive: 3, speedScale: 0.75,
   },
   {
     n: 2, resource: 'DUMPLING DOUGH', name: 'DUMPLING LANE', boss: null,
     intro: 'Steam thickens. The wisps learn to split.',
     roster: [['bao', 5], ['serpent', 5], ['wisp', 5], ['mochi', 3]],
-    spawnEvery: 1.6, maxAlive: 6, speedScale: 0.95,
+    spawnEvery: 1.9, maxAlive: 5, speedScale: 0.9,
   },
   {
     n: 3, resource: 'TEA LEAVES', name: 'TEA HOUSE CROSSING', boss: 'wok',
     intro: 'Something huge is eating the market itself.',
     roster: [['bao', 4], ['teapot', 4], ['serpent', 4], ['wisp', 4]],
-    spawnEvery: 1.3, maxAlive: 6, speedScale: 1.1,
+    spawnEvery: 1.5, maxAlive: 5, speedScale: 1.0,
   },
   {
     n: 4, resource: 'SKEWERS', name: 'SKEWER ALLEY', boss: null,

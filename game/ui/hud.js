@@ -126,6 +126,15 @@ export function drawHud(ctx, g, time) {
   ctx.fillStyle = scoring.fever ? PALETTE.feverRed : '#B23A48';
   ctx.fillRect(mx + 66, my + 25, 140 * Math.min(1, feverFrac), 10);
 
+  // the one counter hint: badge numbers on spirits are noodle keys.
+  // A resisted whip lights it up in the counter noodle's colour.
+  const hintHot = state.counterHintT > 0;
+  ctx.font = '700 14px SlurpVN, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = hintHot ? state.counterHintColor : 'rgba(255,243,224,0.9)';
+  if (hintHot) { ctx.shadowColor = state.counterHintColor; ctx.shadowBlur = 9; }
+  ctx.fillText('①–④ = mì khắc chế — switch with 1–4', W / 2, 556);
+  ctx.shadowBlur = 0;
   // control hint, small, above the bottom bars
   ctx.globalAlpha = 0.75;
   labelText(ctx, 'CLICK throw · CLICK AGAIN whip · HOLD+RELEASE sling · SPACE splash · SHIFT dash', W / 2, 576, 16, PALETTE.cream, 'center');

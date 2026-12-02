@@ -28,6 +28,7 @@ export class Spirit {
     this.slowT = 0;
     this.whipHitT = 0;
     this.hitFlash = 0;
+    this.resistT = 0; // wrong-noodle whip: shake + badge pulse, no text
     this.shootT = rng.range(1.2, 2.4);
     this.chargeT = rng.range(1.4, 2.6);
     this.chargeState = 'stalk';
@@ -44,6 +45,7 @@ export class Spirit {
     this.bornT += dt;
     this.wobble += dt * 3;
     if (this.hitFlash > 0) this.hitFlash -= dt;
+    if (this.resistT > 0) this.resistT -= dt;
     if (this.whipHitT > 0) this.whipHitT -= dt;
     if (this.slowT > 0) this.slowT -= dt;
     const slowF = (this.slowT > 0 ? 0.45 : 1) * mods.spiritSlow;
@@ -146,6 +148,7 @@ export class Spirit {
   }
 
   damage(amount, events, source, noodleId) {
+    if (this.hp <= 0) return false; // already KO'd — onKO fires exactly once
     // Armored brutes shrug off everything except a wall-sling, a pinball
     // hit, or an UDON whip — the heavy noodle cracks the crust.
     if (this.def.behaviour === 'armored' && source !== 'wall' && source !== 'slung-hit' && !(source === 'whip' && noodleId === 'udon')) {
@@ -160,7 +163,9 @@ export class Spirit {
 
   draw(ctx, time) {
     const bob = Math.sin(this.wobble) * 3;
-    const x = this.x, y = this.y + bob;
+    // resisted whip: the spirit shudders in place instead of wearing text
+    const shudder = this.resistT > 0 ? Math.sin(time * 46) * 2.5 : 0;
+    const x = this.x + shudder, y = this.y + bob;
     const r = this.radius;
     const c = this.def.color;
     ctx.save();
@@ -258,17 +263,19 @@ export class Spirit {
       }
     }
     // counter hint: a badge in the counter noodle's glow colour with its
-    // key number, so the player knows which noodle to switch to
+    // key number (matches the NOODLE RACK 1–4), so the player knows
+    // which noodle to switch to. A resisted whip pulses the badge bigger.
     if (this.def.weakTo && this.state !== 'held') {
       const counter = noodleById(this.def.weakTo);
       const by = -r - 26;
+      const br = this.resistT > 0 ? 13 : 10;
       ctx.fillStyle = counter.glow;
-      ctx.beginPath(); ctx.arc(0, by, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(0, by, br, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.fillStyle = '#14142B';
-      ctx.font = '800 14px "Baloo 2", sans-serif';
+      ctx.font = `800 ${this.resistT > 0 ? 17 : 14}px "Baloo 2", sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(counter.key, 0, by + 1);

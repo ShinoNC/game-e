@@ -28,6 +28,7 @@ export class Player {
     this.slowT = 0;
     this.hurtT = 0;
     this.walkPhase = 0;
+    this.drawScale = 1; // visual size only; collision uses radius
     this.handX = this.x + 16;
     this.handY = this.y - 6;
   }
@@ -75,16 +76,24 @@ export class Player {
   }
 
   draw(ctx, time, fever) {
-    // CHEF BÚN — 96px tall: nón lá with a bowl badge, cream apron,
-    // vermillion belt, ladle in the free hand, black 4px outlines.
+    // CHEF BÚN — 96px tall at drawScale 1 (gameplay runs 1.3 ≈ 120px):
+    // nón lá with a bowl badge, cream apron, vermillion belt, ladle in
+    // the free hand, black 4px outlines, warm lantern glow behind him.
     const bob = Math.sin(this.walkPhase) * 2.2;
     const x = this.x, y = this.y + bob * 0.4;
     const f = this.facing;
+    const s = this.drawScale || 1;
     const blink = this.iframes > 0 && Math.floor(time * 18) % 2 === 0;
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
     const ink = '#000000';
     const outline = (w = 4) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.stroke(); };
+    // lantern glow halo so the chef pops off the night market
+    const glow = ctx.createRadialGradient(x, y - 12, 6, x, y - 12, 56 * s);
+    glow.addColorStop(0, 'rgba(255,179,71,0.30)');
+    glow.addColorStop(1, 'rgba(255,179,71,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y - 12, 56 * s, 0, Math.PI * 2); ctx.fill();
     // hard shadow: parallelogram skewed 30°, 1.8× height
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.beginPath();
@@ -94,6 +103,12 @@ export class Player {
     ctx.lineTo(x - 20 + 150, this.y + 34 + 30);
     ctx.closePath();
     ctx.fill();
+    // body scaled around the feet; the noodle arm + hand draw after the
+    // restore in world coords so the hand stays on the rope origin
+    ctx.save();
+    ctx.translate(x, this.y + 34);
+    ctx.scale(s, s);
+    ctx.translate(-x, -(this.y + 34));
     // legs / robe skirt
     ctx.fillStyle = this.hurtT > 0 ? '#E63946' : '#2A2A55';
     ctx.beginPath();
@@ -154,11 +169,14 @@ export class Player {
     ctx.beginPath();
     ctx.arc(lx - f * 9, ly - 14, 6, 0, Math.PI * 2);
     ctx.fill(); outline(2.5);
-    // noodle arm to hand
+    ctx.restore();
+    // noodle arm to hand (world coords — the rope starts at the hand)
     ctx.strokeStyle = '#34346B';
     ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x + f * 14, y - 14);
+    // shoulder point after the feet-anchored body scale
+    ctx.moveTo(x + f * 14 * s, this.y + 34 + (bob * 0.4 - 48) * s);
     ctx.lineTo(this.handX, this.handY);
     ctx.stroke();
     ctx.fillStyle = '#F2C894';
@@ -169,7 +187,7 @@ export class Player {
       ctx.strokeStyle = 'rgba(255,90,60,0.85)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(x, y - 8, 40 + Math.sin(time * 9) * 2.5, 0, Math.PI * 2);
+      ctx.arc(x, y - 8, (40 + Math.sin(time * 9) * 2.5) * s, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();

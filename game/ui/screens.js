@@ -49,17 +49,17 @@ function titleText(ctx, text, x, y, size, fill) {
   outlinedText(ctx, text, x, y, size, fill, 'left', 8);
 }
 
-function drawLantern(ctx, x, y, r, lit, alpha) {
+function drawLantern(ctx, x, y, r, lit, alpha, fill = PALETTE.amber, glowRgb = '255,179,71') {
   ctx.save();
   ctx.globalAlpha = alpha;
   if (lit) {
     const glow = ctx.createRadialGradient(x, y, 2, x, y, r * 3.2);
-    glow.addColorStop(0, 'rgba(255,179,71,0.45)');
-    glow.addColorStop(1, 'rgba(255,179,71,0)');
+    glow.addColorStop(0, `rgba(${glowRgb},0.45)`);
+    glow.addColorStop(1, `rgba(${glowRgb},0)`);
     ctx.fillStyle = glow;
     ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = lit ? PALETTE.amber : 'rgba(255,243,224,0.10)';
+  ctx.fillStyle = lit ? fill : 'rgba(255,243,224,0.10)';
   ctx.beginPath(); ctx.ellipse(x, y, r * 0.82, r, 0, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = lit ? 'rgba(120,60,10,0.65)' : 'rgba(255,243,224,0.35)';
   ctx.lineWidth = 1.5;
@@ -279,13 +279,17 @@ export function drawTitle(ctx, W, H, time, state) {
     ctx.font = `700 ${tagSize}px Baloo2, sans-serif`;
   }
   labelText(ctx, tagline, 48, 272, tagSize, PALETTE.cream, 'left');
-  // seven lanterns: lit ones count the nights reached
-  const lit = state.runActive ? state.night
-    : Math.max(state.nightsSurvived, ...state.recentRuns.map((r) => r.night || 0), 0);
+  // seven lanterns: lit ones count the furthest night reached (live run
+  // or any saved run); the seventh burns dawn-jade once a run has seen
+  // the dawn, and the label turns into the tagline
+  const lit = Math.max(state.runActive ? state.night : 0, state.nightsSurvived,
+    ...state.recentRuns.map((r) => r.night || 0), 0);
   for (let i = 0; i < 7; i++) {
-    drawLantern(ctx, 60 + i * 30, 292, 9, i < lit, 1);
+    const dawn = i === 6 && lit >= 7;
+    drawLantern(ctx, 60 + i * 30, 292, 9, i < lit, 1,
+      dawn ? PALETTE.jade : PALETTE.amber, dawn ? '87,230,196' : '255,179,71');
   }
-  const runLabel = lit > 0 ? `${lit}/7 NIGHTS REACHED` : 'SEVEN NIGHTS · ONE DAWN';
+  const runLabel = lit > 0 && lit < 7 ? `${lit}/7 NIGHTS REACHED` : 'SEVEN NIGHTS · ONE DAWN';
   labelText(ctx, runLabel, 282, 298, 16, PALETTE.amber, 'left');
   // menu pills x48–352 y320–500
   MENU_ITEMS.forEach((item, i) => {
@@ -368,7 +372,7 @@ export function drawTitle(ctx, W, H, time, state) {
     ctx.fillRect(px + 52, y + 26, Math.max(0, Math.min(1, run.pct / 100)) * 184, 10);
     ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
     ctx.strokeRect(px + 52, y + 26, 184, 10);
-    labelText(ctx, `${run.pct}%`, px + 246, y + 37, 24, ink, 'left');
+    labelText(ctx, `${run.pct}%`, px + 246, y + 39, 20, ink, 'left');
     labelText(ctx, `SCORE ${formatScore(run.score)} · ${run.time}`, px + 52, y + 52, 16, ink, 'left');
   });
   // stat boxes on the counter band
@@ -428,11 +432,11 @@ export function drawHowTo(ctx, W, H) {
   outlinedText(ctx, 'HOW TO SLURP', W / 2, 84, 48, PALETTE.lanternHot, 'center', 6);
   const rows = [
     ['WASD', 'Move the chef around the market'],
-    ['CLICK', 'Throw the living noodle — it snags the first ghost it touches'],
-    ['CLICK AGAIN', 'WHIP the caught ghost — it takes the hit, and so does everything it sweeps'],
-    ['HOLD + RELEASE', 'SLING the ghost like a pinball — walls, ghosts and fire all hurt it'],
+    ['CLICK', 'Throw the living noodle — snags the first ghost it touches'],
+    ['CLICK AGAIN', 'WHIP the caught ghost — the sweep hits everything'],
+    ['HOLD + RELEASE', 'SLING the ghost like a pinball — walls and fire hurt it'],
     ['RIGHT-CLICK', 'REEL a heavy ghost toward you (risky, rewarding)'],
-    ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane (see GUIDE)'],
+    ['1 – 4', 'Swap noodle: Udon · Somen · Ramen · Cellophane (GUIDE)'],
     ['SPACE', 'BROTH SPLASH — golden ring that slows and scalds'],
     ['SHIFT', 'Steam dash — brief invulnerability'],
     ['ESC', 'Pause menu (progress is kept)'],
@@ -444,7 +448,7 @@ export function drawHowTo(ctx, W, H) {
     ctx.roundRect(150, y - 25, 724, 34, 8);
     ctx.fill();
     labelText(ctx, k, 170, y, 18, PALETTE.lanternHot, 'left');
-    labelText(ctx, v, 360, y, 17, PALETTE.cream, 'left');
+    labelText(ctx, v, 340, y, 16, PALETTE.cream, 'left');
   });
   labelText(ctx, 'Serve the target number of ghosts each night (see OBJECTIVES) — miss it and the night starts over.', W / 2, 492, 18, PALETTE.amber, 'center');
   labelText(ctx, 'Survive 7 nights. Draft a recipe after each night. Bosses on nights 3, 5 and 7.', W / 2, 520, 19, PALETTE.spirit, 'center');
@@ -469,7 +473,7 @@ export function drawGuide(ctx, W, H) {
     labelText(ctx, `${n.name} — ${n.tag}`, 86, y - 4, 17, PALETTE.cream, 'left');
     labelText(ctx, n.desc, 86, y + 15, 14, PALETTE.amber, 'left');
   });
-  labelText(ctx, 'Wrong noodle = whip damage −1 (RESIST). Slings always hit.', 52, 314, 14, PALETTE.jade, 'left');
+  labelText(ctx, 'Wrong noodle = whip damage −1 — the badge pulses. Slings always hit.', 52, 314, 14, PALETTE.jade, 'left');
   // right: the nine spirits and their counters
   panelChrome(ctx, 504, 86, 488, 240, PALETTE.jade, 'THE NINE SPIRITS — COUNTER NOODLE');
   Object.values(SPIRIT_TYPES).forEach((s, i) => {
@@ -513,12 +517,13 @@ export function drawNightIntro(ctx, W, H, night, t) {
   const nd = nightDef(night);
   const a = Math.min(1, t * 2);
   ctx.globalAlpha = a;
-  ctx.fillStyle = 'rgba(18,18,42,0.55)';
+  ctx.fillStyle = 'rgba(18,18,42,0.78)';
   ctx.fillRect(0, 0, W, H);
   outlinedText(ctx, `NIGHT ${nd.n}`, W / 2, 258, 40, PALETTE.lantern, 'center', 5);
   outlinedText(ctx, nd.name, W / 2, 330, 72, PALETTE.cream, 'center', 8);
   labelText(ctx, nd.intro, W / 2, 376, 21, PALETTE.spirit, 'center');
-  labelText(ctx, `SERVE ${Math.ceil(nightTotalSpirits(night) * 0.6)} SPIRITS BEFORE DAWN`, W / 2, 406, 19, PALETTE.amber, 'center');
+  const totalSpirits = nightTotalSpirits(night);
+  labelText(ctx, `SERVE ${Math.ceil(totalSpirits * 0.6)} OF ${totalSpirits} SPIRITS (60%) BEFORE DAWN`, W / 2, 406, 19, PALETTE.amber, 'center');
   if (nd.boss) {
     outlinedText(ctx, `BOSS: ${bossDef(nd.boss).name}`, W / 2, 440, 26, PALETTE.vermillion, 'center', 4);
   }
@@ -527,7 +532,7 @@ export function drawNightIntro(ctx, W, H, night, t) {
 
 export function drawBossIntro(ctx, W, H, bossId, t) {
   const def = bossDef(bossId);
-  ctx.fillStyle = 'rgba(30,10,16,0.62)';
+  ctx.fillStyle = 'rgba(30,10,16,0.75)';
   ctx.fillRect(0, 0, W, H);
   const shake = t < 0.4 ? (0.4 - t) * 14 : 0;
   const sx = Math.sin(t * 60) * shake;
@@ -579,7 +584,7 @@ export function drawGameOver(ctx, W, H, state, time) {
   const total = NIGHTS.length;
   const rush = state.mode === 'bossrush';
   const survived = rush ? 0 : state.nightsSurvived;
-  const pct = Math.round((survived / total) * 100) + (state.night > survived ? 7 : 0);
+  const pct = Math.round((survived / total) * 100);
   const px = W / 2 - 380, py = 252, pw = 760, ph = 78;
   panelChrome(ctx, px, py, pw, ph, PALETTE.amber, rush ? 'BOSS RUSH' : 'NIGHTS SURVIVED');
   const cellW = 72, gap = 8, cellsW = total * cellW + (total - 1) * gap;
@@ -599,7 +604,8 @@ export function drawGameOver(ctx, W, H, state, time) {
   const mm = String(Math.floor(state.runTime / 60)).padStart(2, '0');
   const ss = String(Math.floor(state.runTime % 60)).padStart(2, '0');
   const stats = [
-    ['NIGHTS', `${state.night}/${total}`],
+    // strip counts cleared nights; this box counts the night reached
+    ['REACHED', `N${state.night}/${total}`],
     ['BEST CHAIN', String(state.bestChain)],
     ['SLURPED', formatScore(state.spiritsSlurped)],
     ['RECIPES', `${state.ownedRecipes.length}/${RECIPES.length}`],
@@ -614,28 +620,38 @@ export function drawGameOver(ctx, W, H, state, time) {
     labelText(ctx, k, x + 91, y + 24, 14, PALETTE.amber, 'center');
     outlinedText(ctx, v, x + 91, y + 54, 28, PALETTE.cream, 'center');
   });
-  // SCORE BY NIGHT chart: banked nights + the final partial night in red
-  const banked = state.nightScores || [];
-  const partial = Math.max(0, state.score - banked.reduce((a, b) => a + b, 0));
-  const bars = partial > 0 ? [...banked, partial] : [...banked];
+  // SCORE BY NIGHT chart: bars derive from the score recorded at each
+  // night's start, so they always sum to FINAL SCORE and the score a
+  // night opened with is the bar's own left edge. Last bar (current
+  // night) in red. Value labels share one baseline above the tallest
+  // bar, each centred on its column; the header carries the total.
+  const starts = state.nightStartScores || [];
+  const bars = [];
+  for (let i = 0; i < starts.length; i++) {
+    if (starts[i] == null) continue;
+    const end = (i + 1 < starts.length && starts[i + 1] != null) ? starts[i + 1] : state.score;
+    bars.push({ n: i + 1, v: Math.max(0, end - starts[i]) });
+  }
   panelChrome(ctx, 132, 492, 400, 84, PALETTE.amber, 'SCORE BY NIGHT');
+  labelText(ctx, `= ${formatScore(state.score)}`, 518, 516, 16, PALETTE.amber, 'right');
   if (bars.length) {
-    const maxV = Math.max(...bars);
+    const maxV = Math.max(...bars.map((b) => b.v));
     const slotW = 368 / 7;
-    bars.forEach((v, i) => {
-      const bx = 148 + i * slotW + 6, bw = slotW - 12;
-      const bh = Math.max(4, (v / maxV) * 34);
+    const baseY = 560, maxH = 20;
+    bars.forEach((b, i) => {
+      const bx = 148 + (b.n - 1) * slotW + 6, bw = slotW - 12;
+      const bh = Math.max(4, (b.v / maxV) * maxH);
       ctx.fillStyle = i === bars.length - 1 ? PALETTE.vermillion : PALETTE.amber;
-      ctx.fillRect(bx, 556 - bh, bw, bh);
+      ctx.fillRect(bx, baseY - bh, bw, bh);
       ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.5;
-      ctx.strokeRect(bx, 556 - bh, bw, bh);
-      labelText(ctx, formatScore(v), bx + bw / 2, 556 - bh - 4, 10, PALETTE.cream, 'center');
-      labelText(ctx, `N${i + 1}`, bx + bw / 2, 570, 11, PALETTE.cream, 'center');
+      ctx.strokeRect(bx, baseY - bh, bw, bh);
+      labelText(ctx, formatScore(b.v), bx + bw / 2, 534, 10, PALETTE.cream, 'center');
+      labelText(ctx, `N${b.n}`, bx + bw / 2, 572, 10, PALETTE.cream, 'center');
     });
   }
-  // SPIRITS SLURPED: the nine types, lit once slurped this run
+  // SPECIES SLURPED: the nine types, lit once slurped this run
   const slurped = state.slurpedTypes || [];
-  panelChrome(ctx, 548, 492, 344, 84, PALETTE.jade, `SPIRITS SLURPED ${slurped.length}/9`);
+  panelChrome(ctx, 548, 492, 344, 84, PALETTE.jade, `SPECIES SLURPED ${slurped.length}/9`);
   Object.values(SPIRIT_TYPES).forEach((sp, i) => {
     const cx = 576 + i * 36, cy = 544;
     const got = slurped.includes(sp.id);
